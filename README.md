@@ -148,11 +148,11 @@ The team uses task-specific branches, commits, and pull requests to organize cha
 
 ## Setup and Run Status
 
-The backend skeleton (FastAPI and PostgreSQL with pgvector) can be started. The user interface and the safety check are not implemented yet.
+The backend (FastAPI and PostgreSQL with pgvector) can be started and has sign-in with three roles. The user interface and the safety check are not implemented yet.
 
 **Prerequisites:** Docker Desktop with Docker Compose and Buildx 0.17 or newer. Python 3.12 for running the tests without Docker.
 
-1. Create a local environment file and set your own database password:
+1. Create a local environment file and set your own database password, `JWT_SECRET` (for example from `openssl rand -hex 32`) and `SEED_PASSWORD`:
 
 ```bash
 cp .env.example .env
@@ -170,7 +170,21 @@ docker compose up -d --build
 curl http://127.0.0.1:8000/health
 ```
 
+4. To get synthetic clinics, doctors and patients, follow [data/README.md](data/README.md).
+
 The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `docker compose down`.
+
+### Sign-in and access rules
+
+`POST /auth/login` returns a token to send as `Authorization: Bearer <token>`. Every authenticated reply carries a fresh token in the `X-Session-Token` header, which the client keeps, so a session ends after 30 minutes without requests. `POST /auth/logout` revokes the tokens of the account. Five failed sign-ins lock an account for 15 minutes. Passwords are stored as Argon2id hashes.
+
+| Endpoint | No session | Patient | Doctor | Administrator |
+|---|---|---|---|---|
+| `GET /health`, `POST /auth/login` | yes | yes | yes | yes |
+| `GET /auth/me`, `POST /auth/logout` | 401 | yes | yes | yes |
+| `GET /patients/{id}` | 401 | own record | own clinic | 403 |
+
+`backend/tests/test_access.py` calls every endpoint with every role and fails if a new endpoint is missing from the matrix. The local setup uses plain HTTP; a deployment must put TLS in front of the API.
 
 **Troubleshooting:** if `compose build requires buildx 0.17.0 or later` appears, update Docker Desktop, or build the image first with `docker build -t medguardai-api ./backend` and then run `docker compose up -d --no-build`. The image name follows the project folder name.
 
@@ -181,7 +195,13 @@ Planned tests include unit and integration tests, role-based access tests, medic
 **Backend tests and lint:**
 
 ```bash
-cd backend && python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/pytest && .venv/bin/ruff check .
+cd backend && python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/pytest && .venv/bin/ruff check . ../data
+```
+
+Tests that need PostgreSQL are skipped unless `TEST_DATABASE_URL` is set. With the Compose database running, from the repository root:
+
+```bash
+set -a; . ./.env; set +a; cd backend && TEST_DATABASE_URL="${DATABASE_URL%/*}/medguard_test" .venv/bin/pytest
 ```
 
 ## Current Status

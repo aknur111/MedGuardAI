@@ -49,6 +49,7 @@ erDiagram
         boolean is_active
         integer failed_attempts
         datetime locked_until
+        integer token_version
         datetime created_at
     }
     audit_events {
