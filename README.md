@@ -148,20 +148,41 @@ The team uses task-specific branches, commits, and pull requests to organize cha
 
 ## Setup and Run Status
 
-**As of 24 October 2026:** This README documents the intended architecture and design. A complete, verified application startup procedure has not yet been provided.
+The backend skeleton (FastAPI and PostgreSQL with pgvector) can be started. The user interface and the safety check are not implemented yet.
 
-- **Application startup:** Not yet documented or verified.
-- **Environment variables:** Configuration instructions will be added with the runnable implementation.
-- **Database initialization:** Not yet documented or verified.
-- **Docker Compose:** Planned deployment method; no working launch command is claimed here.
+**Prerequisites:** Docker Desktop with Docker Compose and Buildx 0.17 or newer. Python 3.12 for running the tests without Docker.
 
-Once the application is runnable, this section should include prerequisites, environment configuration, startup commands, database setup, and troubleshooting steps.
+1. Create a local environment file and set your own database password:
+
+```bash
+cp .env.example .env
+```
+
+2. Start the database and the API:
+
+```bash
+docker compose up -d --build
+```
+
+3. Check that the API and the database answer. The expected reply is `{"status":"ok","database":"ok"}`:
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `docker compose down`.
+
+**Troubleshooting:** if `compose build requires buildx 0.17.0 or later` appears, update Docker Desktop, or build the image first with `docker build -t medguardai-api ./backend` and then run `docker compose up -d --no-build`. The image name follows the project folder name.
 
 ## Testing and Evaluation
 
 Planned tests include unit and integration tests, role-based access tests, medication-safety rule validation, NLP extraction evaluation, explanation quality, performance, and usability testing. Only synthetic patient data will be used.
 
-**Current test command:** Not yet documented or verified.
+**Backend tests and lint:**
+
+```bash
+cd backend && python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/pytest && .venv/bin/ruff check .
+```
 
 ## Current Status
 
