@@ -5,6 +5,7 @@ from datetime import date, datetime
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     DateTime,
     Enum,
@@ -297,6 +298,10 @@ class Prescription(Base):
     times_per_day: Mapped[int]
     duration_days: Mapped[int]
     intake_condition: Mapped[str | None] = mapped_column(String(100))
+    # Outcome of the automatic safety check, kept so that it can be shown again unchanged.
+    check_summary: Mapped[str | None] = mapped_column(String(30))
+    dose_status: Mapped[str | None] = mapped_column(String(30))
+    check_gaps: Mapped[list[str] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     __table_args__ = (
@@ -315,7 +320,15 @@ class Alert(Base):
     kind: Mapped[RuleKind] = mapped_column(_enum(RuleKind, "alert_kind"))
     severity: Mapped[Severity] = mapped_column(_enum(Severity, "alert_severity"))
     patient_factor: Mapped[str] = mapped_column(String(300))
+    # One line for the doctor (FR-28); the elements below are kept next to it.
     message: Mapped[str] = mapped_column(Text)
+    rule_code: Mapped[str] = mapped_column(String(32))
+    conflicting_item: Mapped[str] = mapped_column(String(300))
+    mechanism: Mapped[str] = mapped_column(Text)
+    recommendation: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(200))
+    source_version: Mapped[str] = mapped_column(String(50))
+    source_date: Mapped[date]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
