@@ -148,7 +148,7 @@ The team uses task-specific branches, commits, and pull requests to organize cha
 
 ## Setup and Run Status
 
-The backend (FastAPI and PostgreSQL with pgvector) can be started and has sign-in with three roles. The user interface and the safety check are not implemented yet.
+The backend (FastAPI and PostgreSQL with pgvector) can be started and has sign-in with three roles. The rule engine of the safety check exists, but its API and the user interface are not implemented yet.
 
 **Prerequisites:** Docker Desktop with Docker Compose and Buildx 0.17 or newer. Python 3.12 for running the tests without Docker.
 
@@ -186,11 +186,33 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 
 `backend/tests/test_access.py` calls every endpoint with every role and fails if a new endpoint is missing from the matrix. The local setup uses plain HTTP; a deployment must put TLS in front of the API.
 
+### Drug Safety Engine
+
+`backend/app/engine` holds the rule checks for a proposed medicine. It is plain Python with no database, web or language model code, so the same input always gives the same alerts (NFR-03), and a test fails if the package imports anything outside the standard library.
+
+| Check | Requirement | Level |
+|---|---|---|
+| Interaction with an active medicine | FR-22 | from the rule |
+| Allergy, including the same class | FR-23 | critical for the same substance or class, from the rule for cross-reactive classes |
+| Contraindication by diagnosis | FR-24 | from the rule; a rule for `K29` covers `K29.5` |
+| Duplicate therapy | FR-25 | critical for the same substance, review for the same class |
+| Dose against the label range for the age | FR-26 | review when exceeded |
+
+Every alert has one level (critical, review or informational), the two items, the mechanism, the patient factor, the recommended action, the rule code and the source with its version and date. Results are ordered critical first. Missing or unmapped data never give "no risk": a medicine without a substance, an allergy or diagnosis that is not coded, an unknown age or a missing dose range produce a gap, and a result with gaps and no alerts is `insufficient_data`. Dose ranges exist for adults only, so a younger patient gets "range not available".
+
+`backend/app/safety_data.py` reads the rules, the ranges and the chart of one patient from the database. The curated starter set in `backend/app/engine/curated.py` (53 interaction pairs, 2 cross-reactivity rules, 31 contraindications, 27 dose ranges) is a hand-made placeholder until the DDInter and label loader (MED-29) exists, and a pharmacist must verify it before any use beyond the synthetic demonstration. Load it after the synthetic data:
+
+```bash
+set -a; . ./.env; set +a; backend/.venv/bin/python data/load_curated_knowledge.py
+```
+
+Duplicate therapy with the same substance is critical and with the same class is review. These two levels are a design choice to confirm with the physician from the interview.
+
 **Troubleshooting:** if `compose build requires buildx 0.17.0 or later` appears, update Docker Desktop, or build the image first with `docker build -t medguardai-api ./backend` and then run `docker compose up -d --no-build`. The image name follows the project folder name.
 
 ## Testing and Evaluation
 
-Planned tests include unit and integration tests, role-based access tests, medication-safety rule validation, NLP extraction evaluation, explanation quality, performance, and usability testing. Only synthetic patient data will be used.
+The engine has unit tests with at least 20 positive and 20 negative cases for each of the five checks. Planned tests include integration tests, role-based access tests, medication-safety rule validation, NLP extraction evaluation, explanation quality, performance, and usability testing. Only synthetic patient data will be used.
 
 **Backend tests and lint:**
 
