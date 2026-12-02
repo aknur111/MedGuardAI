@@ -156,6 +156,11 @@ class Finding:
     recommendation: str
     source: Source
 
+    @property
+    def collapsed_by_default(self) -> bool:
+        """FR-27: only informational findings start collapsed; critical ones never hide."""
+        return self.level == Level.INFORMATIONAL
+
 
 @dataclass(frozen=True)
 class Gap:
