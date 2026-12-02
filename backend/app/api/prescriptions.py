@@ -7,7 +7,7 @@ from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -235,3 +235,48 @@ def read_prescription(
         raise HTTPException(403, "No access to this prescription")  # same answer as no access
     accessible_patient(prescription.patient_id, user, session)
     return _prescription_out(session, prescription)
+
+
+class DecisionIn(BaseModel):
+    action: DecisionAction
+    comment: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def accepting_a_risk_needs_a_comment(self) -> "DecisionIn":
+        """FR-29: a risk is accepted only with a written reason."""
+        if self.comment is not None:
+            self.comment = self.comment.strip() or None
+        if self.action == DecisionAction.ACCEPT_RISK and not self.comment:
+            raise ValueError("A comment is required to accept a risk")
+        return self
+
+
+_JOURNAL_ACTION = {
+    DecisionAction.ACCEPT_RISK: "accept_risk",
+    DecisionAction.CHANGE: "change_after_alert",
+    DecisionAction.CANCEL: "cancel_after_alert",
+}
+
+
+@router.post("/alerts/{alert_id}/decision", response_model=DecisionOut, status_code=201)
+def decide(alert_id: int, body: DecisionIn, user: DoctorUser, session: SessionDep) -> DecisionOut:
+    """The prescribing doctor answers an alert: accept the risk, change or cancel."""
+    alert = session.get(Alert, alert_id)
+    prescription = session.get(Prescription, alert.prescription_id) if alert else None
+    doctor = session.scalar(select(Doctor).where(Doctor.user_id == user.id))
+    if prescription is None or prescription.doctor_id != doctor.id:
+        raise HTTPException(403, "No access to this alert")  # also the answer for a missing alert
+    accessible_patient(prescription.patient_id, user, session)
+    if session.scalar(select(Decision.id).where(Decision.alert_id == alert.id)) is not None:
+        raise HTTPException(409, "This alert already has a decision")
+
+    decision = Decision(
+        alert_id=alert.id, doctor_id=doctor.id, action=body.action, comment=body.comment
+    )
+    session.add(decision)
+    audit.record(
+        session, user, _JOURNAL_ACTION[body.action], object_type="alert", object_id=alert.id
+    )
+    session.commit()
+    session.refresh(decision)
+    return _decision_out(decision)
