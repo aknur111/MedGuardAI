@@ -172,3 +172,60 @@ def check_contraindications(patient: Patient, proposal: Proposal, knowledge: Kno
                     )
                 )
     return findings, gaps
+
+
+def check_duplication(patient: Patient, proposal: Proposal, knowledge: Knowledge) -> Outcome:
+    """FR-25: the same substance under another name, or two medicines of one class."""
+    findings: list[Finding] = []
+    gaps: list[Gap] = []
+    medicine = proposal.medicine
+    if not medicine.is_mapped:
+        gaps.append(Gap(Kind.DUPLICATION, f"{medicine.name} is not mapped to an active substance"))
+        return findings, gaps
+
+    for taken in patient.medicines:
+        if not taken.is_mapped:
+            gaps.append(Gap(Kind.DUPLICATION, f"{taken.name} is not mapped to an active substance"))
+            continue
+        shared = sorted(set(medicine.ingredients) & set(taken.ingredients))
+        if shared:
+            findings.append(
+                Finding(
+                    kind=Kind.DUPLICATION,
+                    level=Level.CRITICAL,
+                    rule_code="DUP-SUBSTANCE",
+                    proposed=medicine.name,
+                    conflicting=taken.name,
+                    patient_factor=f"The patient already takes {taken.name}",
+                    mechanism=(
+                        f"Both medicines contain {', '.join(shared)}, so the doses add up "
+                        "and can exceed the safe daily amount."
+                    ),
+                    recommendation="Do not add a second medicine with the same substance.",
+                    source=DRUG_TABLE,
+                )
+            )
+            continue
+        common = sorted(medicine.classes & taken.classes)
+        if common:
+            findings.append(
+                Finding(
+                    kind=Kind.DUPLICATION,
+                    level=Level.REVIEW,
+                    rule_code="DUP-CLASS",
+                    proposed=medicine.name,
+                    conflicting=taken.name,
+                    patient_factor=f"The patient already takes {taken.name}",
+                    mechanism=(
+                        f"Both medicines belong to the class {', '.join(common)}; "
+                        "taking two of one class adds side effects without more benefit."
+                    ),
+                    recommendation="Keep one medicine of the class or justify taking both.",
+                    source=DRUG_TABLE,
+                )
+            )
+        elif not medicine.classes or not taken.classes:
+            gaps.append(
+                Gap(Kind.DUPLICATION, f"The class of {taken.name} or the proposal is not known")
+            )
+    return findings, gaps
