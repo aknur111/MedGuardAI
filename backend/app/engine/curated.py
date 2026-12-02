@@ -8,7 +8,7 @@ and must be checked by a pharmacist before any use beyond the synthetic demonstr
 
 from datetime import date
 
-from .types import Kind, Level, Rule, Source
+from .types import DoseLimit, Kind, Level, Rule, Source
 
 SOURCE = Source("MedGuard curated starter set", "0.1", date(2026, 12, 2))
 
@@ -546,4 +546,42 @@ CONTRAINDICATION_RULES: tuple[Rule, ...] = tuple(
 )
 
 RULES: tuple[Rule, ...] = INTERACTION_RULES + ALLERGY_RULES + CONTRAINDICATION_RULES
-DOSE_LIMITS: tuple = ()
+# ingredient: (largest single dose, largest daily dose) in milligrams for adults.
+# Starting values from common label statements; to be verified by a pharmacist.
+_ADULT_LIMITS_MG: dict[str, tuple[float, float]] = {
+    "warfarin": (10, 10),
+    "apixaban": (10, 20),
+    "rivaroxaban": (20, 30),
+    "ibuprofen": (800, 2400),
+    "naproxen": (500, 1250),
+    "diclofenac": (75, 150),
+    "lisinopril": (80, 80),
+    "enalapril": (40, 40),
+    "losartan": (100, 100),
+    "valsartan": (320, 320),
+    "spironolactone": (100, 400),
+    "amoxicillin": (1000, 3000),
+    "cefuroxime": (500, 1000),
+    "azithromycin": (500, 500),
+    "clarithromycin": (500, 1000),
+    "ciprofloxacin": (750, 1500),
+    "levofloxacin": (750, 750),
+    "atorvastatin": (80, 80),
+    "simvastatin": (40, 40),
+    "omeprazole": (40, 40),
+    "paracetamol": (1000, 4000),
+    "cetirizine": (10, 10),
+    "metformin": (1000, 2550),
+    "levothyroxine": (0.3, 0.3),
+    "carbamazepine": (800, 1600),
+    "sertraline": (200, 200),
+    "salbutamol": (8, 32),
+}
+
+# Only adults are covered for now; a younger patient gets "range not available".
+ADULT_AGE = 18
+
+DOSE_LIMITS: tuple[DoseLimit, ...] = tuple(
+    DoseLimit(ingredient, ADULT_AGE, None, single, daily, SOURCE)
+    for ingredient, (single, daily) in _ADULT_LIMITS_MG.items()
+)

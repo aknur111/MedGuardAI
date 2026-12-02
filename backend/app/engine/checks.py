@@ -6,7 +6,18 @@ reports "no risk" by itself: missing data become a gap (NFR-04).
 
 from datetime import date
 
-from .types import Finding, Gap, Kind, Knowledge, Level, Patient, Proposal, Rule, Source
+from .types import (
+    DoseStatus,
+    Finding,
+    Gap,
+    Kind,
+    Knowledge,
+    Level,
+    Patient,
+    Proposal,
+    Rule,
+    Source,
+)
 
 Outcome = tuple[list[Finding], list[Gap]]
 
@@ -229,3 +240,60 @@ def check_duplication(patient: Patient, proposal: Proposal, knowledge: Knowledge
                 Gap(Kind.DUPLICATION, f"The class of {taken.name} or the proposal is not known")
             )
     return findings, gaps
+
+
+def _no_range(reason: str) -> tuple[list[Finding], list[Gap], DoseStatus]:
+    return [], [Gap(Kind.DOSE, reason)], DoseStatus.RANGE_NOT_AVAILABLE
+
+
+def check_dose(
+    patient: Patient, proposal: Proposal, knowledge: Knowledge
+) -> tuple[list[Finding], list[Gap], DoseStatus]:
+    """FR-26: single and daily dose against the label range for the patient's age."""
+    medicine = proposal.medicine
+    if not medicine.is_mapped:
+        return _no_range(f"{medicine.name} is not mapped to an active substance")
+    if len(medicine.ingredients) > 1:
+        return _no_range(f"The dose of the combined product {medicine.name} is not checked")
+    if proposal.dose_mg <= 0 or proposal.times_per_day <= 0:
+        return _no_range("The dose or the frequency is not a positive number")
+    if patient.age_years is None:
+        return _no_range("The age of the patient is not known")
+
+    age = patient.age_years
+    limit = next(
+        (
+            item
+            for item in knowledge.dose_limits
+            if item.ingredient == medicine.ingredients[0]
+            and item.min_age_years <= age
+            and (item.max_age_years is None or age <= item.max_age_years)
+        ),
+        None,
+    )
+    if limit is None:
+        return _no_range(f"The range for {medicine.name} at age {age} is not available")
+
+    daily = proposal.dose_mg * proposal.times_per_day
+    problems = []
+    if proposal.dose_mg > limit.max_single_mg:
+        problems.append(f"single dose {proposal.dose_mg:g} mg above {limit.max_single_mg:g} mg")
+    if daily > limit.max_daily_mg:
+        problems.append(f"daily dose {daily:g} mg above {limit.max_daily_mg:g} mg")
+    if not problems:
+        return [], [], DoseStatus.WITHIN_RANGE
+
+    finding = Finding(
+        kind=Kind.DOSE,
+        level=Level.REVIEW,
+        rule_code="DOSE-RANGE",
+        proposed=medicine.name,
+        conflicting=(
+            f"label range {limit.max_single_mg:g} mg per dose, {limit.max_daily_mg:g} mg per day"
+        ),
+        patient_factor=f"Age {age}",
+        mechanism="The proposed dose exceeds the label range: " + "; ".join(problems) + ".",
+        recommendation="Reduce the dose or the frequency to the label range.",
+        source=limit.source,
+    )
+    return [finding], [], DoseStatus.EXCEEDED
