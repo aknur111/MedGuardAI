@@ -130,3 +130,45 @@ def check_allergies(patient: Patient, proposal: Proposal, knowledge: Knowledge) 
             ):
                 findings.append(_finding(rule, medicine.name, allergy.label, factor))
     return findings, gaps
+
+
+def _condition_matches(patient_code: str, rule_code: str) -> bool:
+    """A rule for K29 covers K29.5; a rule for I10 does not cover I100."""
+    patient_code, rule_code = patient_code.strip().upper(), rule_code.strip().upper()
+    return patient_code == rule_code or patient_code.startswith(rule_code + ".")
+
+
+def check_contraindications(patient: Patient, proposal: Proposal, knowledge: Knowledge) -> Outcome:
+    """FR-24: the proposed medicine against the active diagnoses of the patient."""
+    findings: list[Finding] = []
+    gaps: list[Gap] = []
+    medicine = proposal.medicine
+    if not medicine.is_mapped:
+        gaps.append(
+            Gap(Kind.CONTRAINDICATION, f"{medicine.name} is not mapped to an active substance")
+        )
+        return findings, gaps
+
+    rules = _rules(knowledge, Kind.CONTRAINDICATION)
+    for condition in patient.conditions:
+        if not condition.code:
+            gaps.append(
+                Gap(Kind.CONTRAINDICATION, f"The diagnosis {condition.label} has no ICD-10 code")
+            )
+            continue
+        for rule in rules:
+            applies = rule.ingredient in medicine.ingredients or rule.drug_class in medicine.classes
+            if (
+                applies
+                and rule.condition_code
+                and _condition_matches(condition.code, rule.condition_code)
+            ):
+                findings.append(
+                    _finding(
+                        rule,
+                        medicine.name,
+                        condition.label,
+                        f"Diagnosis {condition.label} ({condition.code})",
+                    )
+                )
+    return findings, gaps
