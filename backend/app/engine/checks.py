@@ -4,9 +4,15 @@ Each check returns its findings and the gaps it could not close. A check never
 reports "no risk" by itself: missing data become a gap (NFR-04).
 """
 
-from .types import Finding, Gap, Kind, Knowledge, Patient, Proposal, Rule
+from datetime import date
+
+from .types import Finding, Gap, Kind, Knowledge, Level, Patient, Proposal, Rule, Source
 
 Outcome = tuple[list[Finding], list[Gap]]
+
+# Same substance and same class are decided from the drug table itself, not from a rule,
+# so a missing rule can never hide them.
+DRUG_TABLE = Source("MedGuard drug table", "0.1", date(2026, 12, 2))
 
 
 def _finding(rule: Rule, proposed: str, conflicting: str, patient_factor: str) -> Finding:
@@ -61,4 +67,66 @@ def check_interactions(patient: Patient, proposal: Proposal, knowledge: Knowledg
                         f"The patient takes {taken.name}",
                     )
                 )
+    return findings, gaps
+
+
+def check_allergies(patient: Patient, proposal: Proposal, knowledge: Knowledge) -> Outcome:
+    """FR-23: allergies of the patient, including cross-reactivity within the class."""
+    findings: list[Finding] = []
+    gaps: list[Gap] = []
+    medicine = proposal.medicine
+    if not medicine.is_mapped:
+        gaps.append(Gap(Kind.ALLERGY, f"{medicine.name} is not mapped to an active substance"))
+        return findings, gaps
+
+    cross_rules = _rules(knowledge, Kind.ALLERGY)
+    for allergy in patient.allergies:
+        factor = f"Allergy to {allergy.label}"
+        if allergy.ingredient is None and allergy.drug_class is None:
+            gaps.append(Gap(Kind.ALLERGY, f"The allergy to {allergy.label} is not mapped"))
+            continue
+
+        if allergy.ingredient in medicine.ingredients:
+            findings.append(
+                Finding(
+                    kind=Kind.ALLERGY,
+                    level=Level.CRITICAL,
+                    rule_code="ALG-SUBSTANCE",
+                    proposed=medicine.name,
+                    conflicting=allergy.label,
+                    patient_factor=factor,
+                    mechanism="The patient is allergic to this active substance.",
+                    recommendation="Do not prescribe; choose a medicine of another class.",
+                    source=DRUG_TABLE,
+                )
+            )
+        elif allergy.drug_class is not None and allergy.drug_class in medicine.classes:
+            findings.append(
+                Finding(
+                    kind=Kind.ALLERGY,
+                    level=Level.CRITICAL,
+                    rule_code="ALG-CLASS",
+                    proposed=medicine.name,
+                    conflicting=allergy.label,
+                    patient_factor=factor,
+                    mechanism=(
+                        f"Medicines of the class {allergy.drug_class} share allergic reactions "
+                        "(cross-reactivity)."
+                    ),
+                    recommendation="Do not prescribe; choose a medicine of another class.",
+                    source=DRUG_TABLE,
+                )
+            )
+        elif allergy.drug_class is not None and not medicine.classes:
+            gaps.append(Gap(Kind.ALLERGY, f"The class of {medicine.name} is not known"))
+
+        for rule in cross_rules:
+            if (
+                allergy.drug_class is not None
+                and rule.drug_class == allergy.drug_class
+                and rule.other_drug_class in medicine.classes
+                and not any(f.rule_code == rule.code for f in findings)
+                and allergy.drug_class not in medicine.classes
+            ):
+                findings.append(_finding(rule, medicine.name, allergy.label, factor))
     return findings, gaps

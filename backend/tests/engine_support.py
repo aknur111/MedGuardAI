@@ -17,6 +17,8 @@ from app.engine.types import (  # noqa: E402
     Proposal,
 )
 
+INGREDIENTS = list(catalog.DRUGS)
+CLASSES = sorted({cls for cls, _ in catalog.DRUGS.values()})
 KNOWLEDGE = Knowledge(rules=curated.RULES, dose_limits=curated.DOSE_LIMITS)
 
 

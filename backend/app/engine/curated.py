@@ -251,5 +251,29 @@ INTERACTION_RULES: tuple[Rule, ...] = tuple(
     for number, (first, second, level, mechanism, recommendation) in enumerate(_INTERACTIONS, 1)
 )
 
-RULES: tuple[Rule, ...] = INTERACTION_RULES
+# Allergy to one class and a medicine of a different class that is known to cross-react.
+ALLERGY_RULES: tuple[Rule, ...] = (
+    Rule(
+        code="AL-001",
+        kind=Kind.ALLERGY,
+        level=R,
+        mechanism="A small share of patients allergic to penicillins also react to cephalosporins.",
+        recommendation="Use a cephalosporin only if needed and under observation, or choose another class.",
+        source=SOURCE,
+        drug_class="penicillin",
+        other_drug_class="cephalosporin",
+    ),
+    Rule(
+        code="AL-002",
+        kind=Kind.ALLERGY,
+        level=R,
+        mechanism="A small share of patients allergic to cephalosporins also react to penicillins.",
+        recommendation="Use a penicillin only if needed and under observation, or choose another class.",
+        source=SOURCE,
+        drug_class="cephalosporin",
+        other_drug_class="penicillin",
+    ),
+)
+
+RULES: tuple[Rule, ...] = INTERACTION_RULES + ALLERGY_RULES
 DOSE_LIMITS: tuple = ()
