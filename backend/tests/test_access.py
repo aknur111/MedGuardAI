@@ -20,6 +20,10 @@ MATRIX = {
     ("post", "/patients/{patient_id}/prescriptions"): {"doctor_a"},
     ("get", "/prescriptions/{prescription_id}"): {"doctor_a", "patient_a"},
     ("post", "/alerts/{alert_id}/decision"): {"doctor_a"},
+    ("post", "/patients/{patient_id}/visits"): {"doctor_a"},
+    ("get", "/patients/{patient_id}/visits"): {"doctor_a"},
+    ("get", "/visits/{visit_id}"): {"doctor_a"},
+    ("post", "/visits/{visit_id}/versions"): {"doctor_a"},
 }
 
 
@@ -27,7 +31,13 @@ def fixture_ids(world):
     """A prescription of patient A with one critical alert, made by doctor A."""
     world.add_entry("a", "medication", "Варфарин", "warfarin")
     created = world.propose("doctor_a", "a", "ibuprofen", 400, 3).json()
+    visit = world.client.post(
+        f"/patients/{world.patient_ids['a']}/visits",
+        json={"note": "Complaints of headache"},
+        headers=world.headers("doctor_a"),
+    ).json()
     return {
+        "visit_id": visit["id"],
         "patient_id": world.patient_ids["a"],
         "prescription_id": created["id"],
         "alert_id": created["alerts"][0]["id"],
@@ -47,6 +57,8 @@ def call(world, method, path, caller):
             "times_per_day": 3,
             "duration_days": 5,
         }
+    if path.endswith(("/visits", "/versions")) and method == "post":
+        body = {"note": "Complaints of headache"}
     if path.endswith("/decision"):
         body = {"action": "accept_risk", "comment": "Benefit outweighs the risk"}
     return world.client.request(method, path.format(**ids), headers=headers, json=body)

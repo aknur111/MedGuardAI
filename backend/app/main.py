@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.api import auth, health, patients, prescriptions
+from app.api import auth, health, patients, prescriptions, visits
 from app.config import get_settings
 
 
@@ -10,6 +10,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(patients.router)
     app.include_router(prescriptions.router)
+    app.include_router(visits.router)
     return app
 
 

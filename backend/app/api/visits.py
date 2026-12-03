@@ -1,0 +1,224 @@
+"""The visit record: free-text note with versions (FR-16, FR-45)."""
+
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app import audit
+from app.api.deps import SessionDep, require_roles
+from app.api.patients import AccessiblePatient, accessible_patient
+from app.models import (
+    Appointment,
+    AppointmentStatus,
+    Doctor,
+    HistoryEntry,
+    Role,
+    Slot,
+    User,
+    Visit,
+    VisitVersion,
+)
+
+router = APIRouter(tags=["visit record"])
+
+# The note is for doctors; patients get their own views later.
+DoctorUser = Annotated[User, Depends(require_roles(Role.DOCTOR))]
+
+NOTE_LIMIT = 5000
+
+
+class NoteIn(BaseModel):
+    note: str = Field(max_length=NOTE_LIMIT)
+
+    @field_validator("note")
+    @classmethod
+    def note_is_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("The note is empty")
+        return value
+
+
+class VisitIn(NoteIn):
+    appointment_id: int | None = None
+
+
+class EntryOut(BaseModel):
+    id: int
+    kind: str
+    title: str
+    code: str | None
+    drug_id: int | None
+    details: str | None
+    source: str
+    # False for a medicine or allergy that has no active substance yet (FR-19).
+    mapped: bool
+
+
+class VersionOut(BaseModel):
+    version: int
+    note: str
+    doctor_id: int
+    created_at: datetime
+
+
+class VisitOut(BaseModel):
+    id: int
+    patient_id: int
+    doctor_id: int
+    appointment_id: int | None
+    note: str
+    version: int
+    created_at: datetime
+    entries: list[EntryOut]
+
+
+class VisitDetailOut(VisitOut):
+    versions: list[VersionOut]
+
+
+def entry_out(entry: HistoryEntry) -> EntryOut:
+    return EntryOut(
+        id=entry.id,
+        kind=entry.kind,
+        title=entry.title,
+        code=entry.code,
+        drug_id=entry.drug_id,
+        details=entry.details,
+        source=entry.source,
+        mapped=entry.drug_id is not None or entry.kind not in ("medication", "allergy"),
+    )
+
+
+def _versions(session: Session, visit_id: int) -> list[VisitVersion]:
+    query = select(VisitVersion).where(VisitVersion.visit_id == visit_id)
+    return list(session.scalars(query.order_by(VisitVersion.version)))
+
+
+def _visit_fields(session: Session, visit: Visit) -> dict:
+    entries = session.scalars(
+        select(HistoryEntry).where(HistoryEntry.visit_id == visit.id).order_by(HistoryEntry.id)
+    )
+    latest = session.scalar(
+        select(func.max(VisitVersion.version)).where(VisitVersion.visit_id == visit.id)
+    )
+    return {
+        "id": visit.id,
+        "patient_id": visit.patient_id,
+        "doctor_id": visit.doctor_id,
+        "appointment_id": visit.appointment_id,
+        "note": visit.note,
+        "version": latest or 1,
+        "created_at": visit.created_at,
+        "entries": [entry_out(entry) for entry in entries],
+    }
+
+
+def doctor_of(session: Session, user: User) -> Doctor:
+    return session.scalar(select(Doctor).where(Doctor.user_id == user.id))
+
+
+def readable_visit(visit_id: int, user: DoctorUser, session: SessionDep) -> Visit:
+    """Doctors of the patient's clinic may read; the same answer for a missing visit."""
+    visit = session.get(Visit, visit_id)
+    if visit is None:
+        raise HTTPException(403, "No access to this visit")
+    accessible_patient(visit.patient_id, user, session)
+    return visit
+
+
+ReadableVisit = Annotated[Visit, Depends(readable_visit)]
+
+
+def own_visit(visit: ReadableVisit, user: DoctorUser, session: SessionDep) -> Visit:
+    """Only the doctor who wrote the visit may change it."""
+    if visit.doctor_id != doctor_of(session, user).id:
+        raise HTTPException(403, "Only the author can change this visit")
+    return visit
+
+
+OwnVisit = Annotated[Visit, Depends(own_visit)]
+
+
+@router.post("/patients/{patient_id}/visits", response_model=VisitOut, status_code=201)
+def create_visit(
+    body: VisitIn, patient: AccessiblePatient, user: DoctorUser, session: SessionDep
+) -> VisitOut:
+    doctor = doctor_of(session, user)
+    if body.appointment_id is not None:
+        appointment = session.get(Appointment, body.appointment_id)
+        slot = session.get(Slot, appointment.slot_id) if appointment else None
+        if (
+            slot is None
+            or appointment.patient_id != patient.id
+            or appointment.status != AppointmentStatus.BOOKED
+            or slot.doctor_id != doctor.id
+        ):
+            raise HTTPException(422, "The appointment does not belong to this doctor and patient")
+
+    visit = Visit(
+        patient_id=patient.id,
+        doctor_id=doctor.id,
+        appointment_id=body.appointment_id,
+        note=body.note,
+    )
+    session.add(visit)
+    session.flush()
+    session.add(VisitVersion(visit_id=visit.id, version=1, note=body.note, doctor_id=doctor.id))
+    audit.record(session, user, "create_visit", object_type="visit", object_id=visit.id)
+    session.commit()
+    return VisitOut(**_visit_fields(session, visit))
+
+
+@router.get("/patients/{patient_id}/visits", response_model=list[VisitOut])
+def list_visits(
+    patient: AccessiblePatient, user: DoctorUser, session: SessionDep
+) -> list[VisitOut]:
+    visits = session.scalars(
+        select(Visit)
+        .where(Visit.patient_id == patient.id)
+        .order_by(Visit.created_at.desc(), Visit.id.desc())
+    ).all()
+    result = [VisitOut(**_visit_fields(session, visit)) for visit in visits]
+    audit.record(session, user, "open_record", object_type="patient", object_id=patient.id)
+    session.commit()
+    return result
+
+
+@router.get("/visits/{visit_id}", response_model=VisitDetailOut)
+def read_visit(visit: ReadableVisit, user: DoctorUser, session: SessionDep) -> VisitDetailOut:
+    detail = VisitDetailOut(
+        **_visit_fields(session, visit),
+        versions=[
+            VersionOut(
+                version=item.version,
+                note=item.note,
+                doctor_id=item.doctor_id,
+                created_at=item.created_at,
+            )
+            for item in _versions(session, visit.id)
+        ],
+    )
+    audit.record(session, user, "open_record", object_type="visit", object_id=visit.id)
+    session.commit()
+    return detail
+
+
+@router.post("/visits/{visit_id}/versions", response_model=VisitOut, status_code=201)
+def add_version(body: NoteIn, visit: OwnVisit, user: DoctorUser, session: SessionDep) -> VisitOut:
+    """Edit the note. Earlier texts are kept."""
+    # The row lock keeps two parallel edits from taking the same version number.
+    session.refresh(visit, with_for_update=True)
+    latest = _versions(session, visit.id)[-1].version
+    session.add(
+        VisitVersion(
+            visit_id=visit.id, version=latest + 1, note=body.note, doctor_id=visit.doctor_id
+        )
+    )
+    visit.note = body.note
+    audit.record(session, user, "edit_visit", object_type="visit", object_id=visit.id)
+    session.commit()
+    return VisitOut(**_visit_fields(session, visit))
