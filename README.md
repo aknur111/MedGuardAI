@@ -186,6 +186,8 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 | `POST /patients/{id}/prescriptions` | 401 | 403 | own clinic | 403 |
 | `GET /prescriptions/{id}` | 401 | own | own clinic | 403 |
 | `POST /alerts/{id}/decision` | 401 | 403 | the prescribing doctor | 403 |
+| `POST /patients/{id}/visits`, `GET /patients/{id}/visits`, `GET /visits/{id}` | 401 | 403 | own clinic | 403 |
+| `POST /visits/{id}/versions`, `POST /visits/{id}/entities` | 401 | 403 | the author of the visit | 403 |
 
 `backend/tests/test_access.py` calls every endpoint with every role and fails if a new endpoint is missing from the matrix. The local setup uses plain HTTP; a deployment must put TLS in front of the API.
 
@@ -218,6 +220,12 @@ Duplicate therapy with the same substance is critical and with the same class is
 `POST /alerts/{id}/decision` lets the prescribing doctor answer one alert with `accept_risk`, `change` or `cancel`. Accepting a risk without a non-blank `comment` is rejected with 422 (FR-29). An alert gets one decision, and the alert itself is never removed. Accepted risks appear in `accepted_risks` on `GET /patients/{id}` with the doctor, time and comment.
 
 Every sign-in (also a failed one), sign-out, record opening by a doctor, safety check and decision writes an audit event with the user, role, time, action and object identifier, never clinical text (FR-45). The application has no endpoint that edits or deletes events, and the database refuses updates. `backend/tests/test_audit_script.py` runs 20 scripted actions and checks that exactly 20 correct events exist.
+
+### Visit record API
+
+`POST /patients/{id}/visits` saves the free-text note of up to 5,000 characters, optionally linked to the booking (FR-16). An edit is `POST /visits/{id}/versions`; earlier texts are kept and `GET /visits/{id}` returns them. `GET /patients/{id}/visits` lists the visits, newest first.
+
+`POST /visits/{id}/entities` takes the suggestions with the doctor's verdict for each: `confirm`, `edit` or `reject` (FR-18). Only confirmed and edited entities enter the patient history, with the source `visit_record`, the doctor and the visit; rejected ones are not stored there and never reach the safety check. A medicine or allergy without a `drug_id` is kept and marked `mapped: false`, so the check reports a gap. Sending an identical entity again does not duplicate it; a changed dose or code is a new entry. Every verdict and every opening of the record is journalled. The extraction that proposes entities is MED-34 and is not part of this endpoint.
 
 **Troubleshooting:** if `compose build requires buildx 0.17.0 or later` appears, update Docker Desktop, or build the image first with `docker build -t medguardai-api ./backend` and then run `docker compose up -d --no-build`. The image name follows the project folder name.
 
