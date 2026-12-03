@@ -14,19 +14,22 @@ erDiagram
     users |o--o| patients : "user_id"
     drugs |o--o{ rules : "drug_id"
     drugs |o--o{ rules : "other_drug_id"
-    doctors |o--o{ history_entries : "confirmed_by"
-    drugs |o--o{ history_entries : "drug_id"
-    patients ||--o{ history_entries : "patient_id"
     doctors ||--o{ slots : "doctor_id"
     patients ||--o{ appointments : "patient_id"
     slots ||--o{ appointments : "slot_id"
     appointments |o--o{ visits : "appointment_id"
     doctors ||--o{ visits : "doctor_id"
     patients ||--o{ visits : "patient_id"
+    doctors |o--o{ history_entries : "confirmed_by"
+    drugs |o--o{ history_entries : "drug_id"
+    patients ||--o{ history_entries : "patient_id"
+    visits |o--o{ history_entries : "visit_id"
     doctors ||--o{ prescriptions : "doctor_id"
     drugs ||--o{ prescriptions : "drug_id"
     patients ||--o{ prescriptions : "patient_id"
     visits |o--o{ prescriptions : "visit_id"
+    doctors ||--o{ visit_versions : "doctor_id"
+    visits ||--o{ visit_versions : "visit_id"
     prescriptions ||--o{ alerts : "prescription_id"
     rules |o--o{ alerts : "rule_id"
     alerts ||--o{ decisions : "alert_id"
@@ -123,19 +126,6 @@ erDiagram
         date source_date
         boolean active
     }
-    history_entries {
-        integer id PK
-        integer patient_id FK
-        enum kind
-        string code
-        integer drug_id FK
-        string title
-        text details
-        enum source
-        enum status
-        integer confirmed_by FK
-        datetime recorded_at
-    }
     slots {
         integer id PK
         integer doctor_id FK
@@ -157,6 +147,20 @@ erDiagram
         text note
         datetime created_at
     }
+    history_entries {
+        integer id PK
+        integer patient_id FK
+        enum kind
+        string code
+        integer drug_id FK
+        string title
+        text details
+        enum source
+        enum status
+        integer confirmed_by FK
+        integer visit_id FK
+        datetime recorded_at
+    }
     prescriptions {
         integer id PK
         integer patient_id FK
@@ -170,6 +174,14 @@ erDiagram
         string check_summary
         string dose_status
         json check_gaps
+        datetime created_at
+    }
+    visit_versions {
+        integer id PK
+        integer visit_id FK
+        integer version
+        text note
+        integer doctor_id FK
         datetime created_at
     }
     alerts {

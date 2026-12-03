@@ -159,6 +159,8 @@ class HistoryEntry(Base):
         _enum(EntryStatus, "entry_status"), default=EntryStatus.ACTIVE, server_default="active"
     )
     confirmed_by: Mapped[int | None] = mapped_column(ForeignKey("doctors.id"))
+    # The visit whose record this entry came from, if it did.
+    visit_id: Mapped[int | None] = mapped_column(ForeignKey("visits.id"), index=True)
     recorded_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -209,6 +211,21 @@ class Visit(Base):
     appointment_id: Mapped[int | None] = mapped_column(ForeignKey("appointments.id"))
     note: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class VisitVersion(Base):
+    """Every text a visit note ever had (FR-16). Visit.note holds the latest one."""
+
+    __tablename__ = "visit_versions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    visit_id: Mapped[int] = mapped_column(ForeignKey("visits.id"), index=True)
+    version: Mapped[int]
+    note: Mapped[str] = mapped_column(Text)
+    doctor_id: Mapped[int] = mapped_column(ForeignKey("doctors.id"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("visit_id", "version", name="uq_visit_versions_number"),)
 
 
 class Drug(Base):
