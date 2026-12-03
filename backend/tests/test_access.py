@@ -24,6 +24,7 @@ MATRIX = {
     ("get", "/patients/{patient_id}/visits"): {"doctor_a"},
     ("get", "/visits/{visit_id}"): {"doctor_a"},
     ("post", "/visits/{visit_id}/versions"): {"doctor_a"},
+    ("post", "/visits/{visit_id}/entities"): {"doctor_a"},
 }
 
 
@@ -59,6 +60,8 @@ def call(world, method, path, caller):
         }
     if path.endswith(("/visits", "/versions")) and method == "post":
         body = {"note": "Complaints of headache"}
+    if path.endswith("/entities"):
+        body = {"entities": [{"verdict": "confirm", "kind": "note", "title": "Smokes"}]}
     if path.endswith("/decision"):
         body = {"action": "accept_risk", "comment": "Benefit outweighs the risk"}
     return world.client.request(method, path.format(**ids), headers=headers, json=body)

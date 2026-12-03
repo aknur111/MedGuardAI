@@ -1,5 +1,10 @@
-"""The visit record: free-text note with versions (FR-16, FR-45)."""
+"""The visit record: free-text note with versions and confirmed entities (FR-16, FR-18, FR-45).
 
+Whatever proposes the entities (the extraction of MED-34 or the doctor by hand), nothing
+reaches the patient history until the doctor confirms or edits it here.
+"""
+
+import enum
 from datetime import datetime
 from typing import Annotated
 
@@ -15,6 +20,10 @@ from app.models import (
     Appointment,
     AppointmentStatus,
     Doctor,
+    Drug,
+    EntryKind,
+    EntrySource,
+    EntryStatus,
     HistoryEntry,
     Role,
     Slot,
@@ -222,3 +231,109 @@ def add_version(body: NoteIn, visit: OwnVisit, user: DoctorUser, session: Sessio
     audit.record(session, user, "edit_visit", object_type="visit", object_id=visit.id)
     session.commit()
     return VisitOut(**_visit_fields(session, visit))
+
+
+class Verdict(enum.StrEnum):
+    CONFIRM = "confirm"
+    EDIT = "edit"
+    REJECT = "reject"
+
+
+class EntityIn(BaseModel):
+    """One suggestion and what the doctor decided about it."""
+
+    verdict: Verdict
+    kind: EntryKind
+    title: str = Field(min_length=1, max_length=300)
+    code: str | None = Field(default=None, pattern=r"^[A-Z][0-9]{2}(\.[0-9]{1,2})?$")
+    drug_id: int | None = None
+    details: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("title")
+    @classmethod
+    def title_is_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("The title is empty")
+        return value.strip()
+
+
+class EntitiesIn(BaseModel):
+    entities: list[EntityIn] = Field(min_length=1, max_length=50)
+
+
+class EntitiesOut(BaseModel):
+    saved: list[EntryOut]
+    already_in_history: list[EntryOut]
+    rejected: int
+
+
+def _same_entry(entry: HistoryEntry, item: EntityIn) -> bool:
+    """Only an identical entry counts; a changed dose or code is a new statement."""
+    return (
+        entry.kind == item.kind
+        and entry.title.casefold() == item.title.casefold()
+        and entry.code == item.code
+        and entry.drug_id == item.drug_id
+        and entry.details == item.details
+    )
+
+
+@router.post("/visits/{visit_id}/entities", response_model=EntitiesOut, status_code=201)
+def decide_entities(
+    body: EntitiesIn, visit: OwnVisit, user: DoctorUser, session: SessionDep
+) -> EntitiesOut:
+    """Store the confirmed and edited entities in the history; rejected ones are not stored."""
+    wanted = {item.drug_id for item in body.entities if item.drug_id is not None}
+    known = set(session.scalars(select(Drug.id).where(Drug.id.in_(wanted))))
+    if wanted - known:
+        raise HTTPException(422, "Unknown medicine")
+
+    active = list(
+        session.scalars(
+            select(HistoryEntry).where(
+                HistoryEntry.patient_id == visit.patient_id,
+                HistoryEntry.status == EntryStatus.ACTIVE,
+            )
+        )
+    )
+    saved: list[HistoryEntry] = []
+    existing: list[HistoryEntry] = []
+    rejected = 0
+    for item in body.entities:
+        if item.verdict == Verdict.REJECT:
+            rejected += 1
+            audit.record(session, user, "reject_entity", object_type="visit", object_id=visit.id)
+            continue
+        entry = next((e for e in active if _same_entry(e, item)), None)
+        if entry is None:
+            entry = HistoryEntry(
+                patient_id=visit.patient_id,
+                kind=item.kind,
+                title=item.title,
+                code=item.code,
+                drug_id=item.drug_id,
+                details=item.details,
+                source=EntrySource.VISIT_RECORD,
+                status=EntryStatus.ACTIVE,
+                confirmed_by=visit.doctor_id,
+                visit_id=visit.id,
+            )
+            session.add(entry)
+            session.flush()
+            active.append(entry)
+            saved.append(entry)
+        else:
+            existing.append(entry)
+        audit.record(
+            session,
+            user,
+            f"{item.verdict.value}_entity",
+            object_type="history_entry",
+            object_id=entry.id,
+        )
+    session.commit()
+    return EntitiesOut(
+        saved=[entry_out(entry) for entry in saved],
+        already_in_history=[entry_out(entry) for entry in existing],
+        rejected=rejected,
+    )
