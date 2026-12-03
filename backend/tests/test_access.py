@@ -17,16 +17,39 @@ MATRIX = {
     ("get", "/auth/me"): SIGNED_IN,
     # The record of patient A, who belongs to clinic A.
     ("get", "/patients/{patient_id}"): {"doctor_a", "patient_a"},
+    ("post", "/patients/{patient_id}/prescriptions"): {"doctor_a"},
+    ("get", "/prescriptions/{prescription_id}"): {"doctor_a", "patient_a"},
+    ("post", "/alerts/{alert_id}/decision"): {"doctor_a"},
 }
 
 
+def fixture_ids(world):
+    """A prescription of patient A with one critical alert, made by doctor A."""
+    world.add_entry("a", "medication", "Варфарин", "warfarin")
+    created = world.propose("doctor_a", "a", "ibuprofen", 400, 3).json()
+    return {
+        "patient_id": world.patient_ids["a"],
+        "prescription_id": created["id"],
+        "alert_id": created["alerts"][0]["id"],
+    }
+
+
 def call(world, method, path, caller):
+    ids = fixture_ids(world)
     headers = world.headers(caller) if caller else {}
     body = None
     if path == "/auth/login":
         body = {"login": caller or "admin", "password": world.password}
-    url = path.format(patient_id=world.patient_ids["a"])
-    return world.client.request(method, url, headers=headers, json=body)
+    if path.endswith("/prescriptions"):
+        body = {
+            "drug_id": world.drug_ids["paracetamol"],
+            "dose_mg": 500,
+            "times_per_day": 3,
+            "duration_days": 5,
+        }
+    if path.endswith("/decision"):
+        body = {"action": "accept_risk", "comment": "Benefit outweighs the risk"}
+    return world.client.request(method, path.format(**ids), headers=headers, json=body)
 
 
 def test_the_matrix_lists_every_endpoint(world):
@@ -41,7 +64,7 @@ def test_only_the_permitted_callers_succeed(world, method, path):
     for caller in CALLERS:
         status = call(world, method, path, caller).status_code
         if caller in MATRIX[method, path]:
-            assert status in (200, 204), (caller, status)
+            assert status in (200, 201, 204), (caller, status)
         else:
             assert status == (401 if caller is None else 403), (caller, status)
 

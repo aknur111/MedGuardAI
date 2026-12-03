@@ -167,6 +167,9 @@ erDiagram
         integer times_per_day
         integer duration_days
         string intake_condition
+        string check_summary
+        string dose_status
+        json check_gaps
         datetime created_at
     }
     alerts {
@@ -177,6 +180,13 @@ erDiagram
         enum severity
         string patient_factor
         text message
+        string rule_code
+        string conflicting_item
+        text mechanism
+        text recommendation
+        string source
+        string source_version
+        date source_date
         datetime created_at
     }
     decisions {
