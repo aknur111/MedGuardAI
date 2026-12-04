@@ -195,6 +195,8 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 | `GET /appointments` | 401 | 403 | own slots | 403 |
 | `POST /appointments/{id}/cancel` | 401 | own | own slot | 403 |
 | `POST /appointments/{id}/questionnaire` | 401 | own | 403 | 403 |
+| `GET /admin/statistics`, `GET /admin/clinics`, `POST /admin/doctors/{id}/activation` | 401 | 403 | 403 | yes |
+| `GET /admin/journal/logins`, `GET /admin/journal/events` and the `.csv` exports | 401 | 403 | 403 | yes |
 | `POST /patients/{id}/prescriptions` | 401 | 403 | own clinic | 403 |
 | `GET /prescriptions/{id}` | 401 | own | own clinic | 403 |
 | `POST /alerts/{id}/decision` | 401 | 403 | the prescribing doctor | 403 |
@@ -263,6 +265,12 @@ A newly registered patient has no clinic, so doctors see the record only after a
 A doctor publishes up to 50 slots at once with `POST /slots`; overlapping slots of one doctor are rejected and then nothing is published (FR-09). A slot without a booking can be moved or removed. `GET /slots/free` lists future unbooked slots filtered by clinic, specialty, doctor and day (FR-10). `POST /slots/{id}/book` takes one slot; parallel attempts give exactly one booking (FR-11). The patient or the slot's doctor cancels a future booking, which frees the slot. `GET /appointments?day=YYYY-MM-DD&days=7` is the doctor's list in time order (FR-12); days are counted at UTC+5.
 
 An active booking opens the patient's record to all doctors of the booked clinic, and cancelling it takes that access away. Before the slot time the patient can send `POST /appointments/{id}/questionnaire`; the answers are a patient-reported entry that appears in `questionnaire` of the visit linked to the booking, where the doctor can confirm, correct or discard it (FR-15). Confirmations and reminders in Telegram are MED-54.
+
+### Administrator API
+
+`GET /admin/statistics` returns counts only: clinics, doctors per clinic, enabled accounts and those that signed in within 30 days (FR-39). `GET /admin/clinics` lists each clinic's doctors with name, specialty and account status (FR-40). `POST /admin/doctors/{id}/activation` switches a doctor account on or off; switching off ends open sessions, hides the doctor's free slots and changes no record (FR-44). Existing bookings of a switched-off doctor are not cancelled.
+
+`GET /admin/journal/logins` and `GET /admin/journal/events` show time, a pseudonymous user tag, role, result and, for events, the action and object type (FR-41, FR-42). Object identifiers and clinical content are never returned. Both filter by `clinic_id`, `role`, `date_from`, `date_to` and `result`, and the `.csv` form exports the same columns; an export is itself journalled (FR-43). The tag is a keyed hash of the account, so changing `JWT_SECRET` changes the tags.
 
 **Troubleshooting:** if `compose build requires buildx 0.17.0 or later` appears, update Docker Desktop, or build the image first with `docker build -t medguardai-api ./backend` and then run `docker compose up -d --no-build`. The image name follows the project folder name.
 
