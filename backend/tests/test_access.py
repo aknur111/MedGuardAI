@@ -34,6 +34,7 @@ MATRIX = {
     ("post", "/schedules/{schedule_id}/times"): {"doctor_a"},
     ("post", "/schedules/{schedule_id}/approve"): {"doctor_a"},
     ("post", "/patients/{patient_id}/profile"): {"patient_a"},
+    ("get", "/icd10"): {"doctor_a", "doctor_b", "patient_a", "patient_b"},
 }
 
 
@@ -108,6 +109,8 @@ def call(world, method, path, caller):
     # Reading uses the approved schedule, changing uses the draft.
     schedule_id = ids["approved_id"] if method == "get" else ids["draft_id"]
     url = path.format(**ids, schedule_id=schedule_id)
+    if path == "/icd10":
+        url += "?query=I10"
     return world.client.request(method, url, headers=headers, json=body)
 
 
