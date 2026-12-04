@@ -65,24 +65,33 @@ class World:
         body = {"login": login, "password": password or self.password}
         return self.client.post("/auth/login", json=body)
 
-    def add_entry(self, letter, kind, title, ingredient=None, code=None, status="active"):
+    def add_entry(
+        self,
+        letter,
+        kind,
+        title,
+        ingredient=None,
+        code=None,
+        status="active",
+        source="doctor_confirmed",
+    ):
         """Put an entry into the chart of patient A or B."""
         from app import models as m
 
         with self.session() as session:
             drug_id = self.drug_ids[ingredient] if ingredient else None
-            session.add(
-                m.HistoryEntry(
-                    patient_id=self.patient_ids[letter],
-                    kind=m.EntryKind(kind),
-                    title=title,
-                    code=code,
-                    drug_id=drug_id,
-                    source=m.EntrySource.DOCTOR_CONFIRMED,
-                    status=m.EntryStatus(status),
-                )
+            entry = m.HistoryEntry(
+                patient_id=self.patient_ids[letter],
+                kind=m.EntryKind(kind),
+                title=title,
+                code=code,
+                drug_id=drug_id,
+                source=m.EntrySource(source),
+                status=m.EntryStatus(status),
             )
+            session.add(entry)
             session.commit()
+            return entry.id
 
     def add_colleague(self, login="doctor_a2"):
         """A second doctor in the clinic of patient A."""

@@ -35,6 +35,11 @@ MATRIX = {
     ("post", "/schedules/{schedule_id}/approve"): {"doctor_a"},
     ("post", "/patients/{patient_id}/profile"): {"patient_a"},
     ("get", "/icd10"): {"doctor_a", "doctor_b", "patient_a", "patient_b"},
+    ("get", "/patients/{patient_id}/history"): {"doctor_a", "patient_a"},
+    ("post", "/patients/{patient_id}/history"): {"patient_a"},
+    ("post", "/history/{entry_id}"): {"patient_a"},
+    ("post", "/history/{entry_id}/withdraw"): {"patient_a"},
+    ("post", "/history/{entry_id}/review"): {"doctor_a"},
 }
 
 
@@ -48,6 +53,7 @@ def fixture_ids(world):
         headers=world.headers("doctor_a"),
     ).json()
     doctor = world.headers("doctor_a")
+    entry_id = world.add_entry("a", "note", "Snores", source="patient_reported")
 
     def schedule():
         plain = world.propose("doctor_a", "a", "cetirizine", 10, 1).json()
@@ -61,6 +67,7 @@ def fixture_ids(world):
     world.client.post(f"/schedules/{approved['id']}/approve", headers=doctor)
     draft = schedule()
     return {
+        "entry_id": entry_id,
         "approved_id": approved["id"],
         "draft_id": draft["id"],
         "item_id": draft["items"][0]["id"],
@@ -102,6 +109,10 @@ def call(world, method, path, caller):
         }
     if path.endswith("/profile"):
         body = profile | {"phone": "+77010000000"}
+    if path.endswith(("/history", "/{entry_id}")) and method == "post":
+        body = {"kind": "note", "title": "Sleeps badly"}
+    if path.endswith("/review"):
+        body = {"verdict": "confirm"}
     if path.endswith("/schedules"):
         body = {"prescription_ids": [ids["plain_id"]], "start_date": "2027-01-11"}
     if path.endswith("/times"):
