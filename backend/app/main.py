@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 
 from app.api import (
+    admin,
     appointments,
     auth,
     health,
@@ -27,6 +28,7 @@ def create_app() -> FastAPI:
     app.include_router(history.router)
     app.include_router(slots.router)
     app.include_router(appointments.router)
+    app.include_router(admin.router)
     return app
 
 
