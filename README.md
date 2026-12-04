@@ -182,7 +182,13 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 |---|---|---|---|---|
 | `GET /health`, `POST /auth/login` | yes | yes | yes | yes |
 | `GET /auth/me`, `POST /auth/logout` | 401 | yes | yes | yes |
+| `POST /auth/register` | yes | yes | yes | yes |
 | `GET /patients/{id}` | 401 | own record | own clinic | 403 |
+| `POST /patients/{id}/profile` | 401 | own | 403 | 403 |
+| `GET /patients/{id}/history` | 401 | own | own clinic | 403 |
+| `POST /patients/{id}/history`, `POST /history/{id}`, `POST /history/{id}/withdraw` | 401 | own | 403 | 403 |
+| `POST /history/{id}/review` | 401 | 403 | own clinic | 403 |
+| `GET /icd10` | 401 | yes | yes | 403 |
 | `POST /patients/{id}/prescriptions` | 401 | 403 | own clinic | 403 |
 | `GET /prescriptions/{id}` | 401 | own | own clinic | 403 |
 | `POST /alerts/{id}/decision` | 401 | 403 | the prescribing doctor | 403 |
@@ -237,6 +243,14 @@ Every sign-in (also a failed one), sign-out, record opening by a doctor, safety 
 `POST /schedules/{id}/approve` checks the final regimen again: each medicine against the chart, the other medicines of the schedule and the approved schedules of other doctors. New findings become alerts of the prescriptions. Approval is refused while any critical alert has no accepted risk, and after a prescription was changed or cancelled. The patient sees a schedule only while it is approved; a doctor's newer approved schedule replaces that doctor's earlier one.
 
 The minimum interval is half of an even spacing, or 4 hours for paracetamol, ibuprofen and diclofenac and 6 hours for naproxen if that is longer. These values and the fixed meal times are starting assumptions to be verified by a pharmacist. The patient's list view and the PDF are MED-53.
+
+### Registration and medical history
+
+`POST /auth/register` creates a patient account together with the profile (login, password of at least 8 characters, name, date of birth, sex, phone) and signs the person in (FR-04). A login or a phone number that is already in use gets 409; phone numbers are compared by their digits. `POST /patients/{id}/profile` changes the own profile.
+
+`POST /patients/{id}/history` adds a past illness, condition, allergy (reaction in `details`), medicine or remark, labelled patient-reported with the date (FR-05). `POST /history/{id}` replaces an own entry and `POST /history/{id}/withdraw` removes it; nothing is deleted. A doctor of the clinic answers with `POST /history/{id}/review`: `confirm` changes the label to doctor-confirmed, `correct` replaces the entry with the doctor's values, `reject` keeps it in the log only (FR-07). Only active entries reach the safety check, and a patient-reported entry counts before it is reviewed. Conditions carry ICD-10 codes; `GET /icd10?query=` finds them by code or Russian name (FR-08, a subset of the classification).
+
+A newly registered patient has no clinic yet, so no doctor can open the record until booking exists (MED-47). Registration has no confirmation of the phone number and no rate limit.
 
 **Troubleshooting:** if `compose build requires buildx 0.17.0 or later` appears, update Docker Desktop, or build the image first with `docker build -t medguardai-api ./backend` and then run `docker compose up -d --no-build`. The image name follows the project folder name.
 
