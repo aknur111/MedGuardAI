@@ -1,5 +1,7 @@
 """Permission matrix: every endpoint is called by every role and without a session."""
 
+from uuid import uuid4
+
 import pytest
 from sqlalchemy import select
 
@@ -13,6 +15,7 @@ SIGNED_IN = EVERYONE - {None}
 MATRIX = {
     ("get", "/health"): EVERYONE,
     ("post", "/auth/login"): EVERYONE,
+    ("post", "/auth/register"): EVERYONE,
     ("post", "/auth/logout"): SIGNED_IN,
     ("get", "/auth/me"): SIGNED_IN,
     # The record of patient A, who belongs to clinic A.
@@ -30,6 +33,7 @@ MATRIX = {
     ("get", "/schedules/{schedule_id}"): {"doctor_a", "patient_a"},
     ("post", "/schedules/{schedule_id}/times"): {"doctor_a"},
     ("post", "/schedules/{schedule_id}/approve"): {"doctor_a"},
+    ("post", "/patients/{patient_id}/profile"): {"patient_a"},
 }
 
 
@@ -86,6 +90,17 @@ def call(world, method, path, caller):
         body = {"entities": [{"verdict": "confirm", "kind": "note", "title": "Smokes"}]}
     if path.endswith("/decision"):
         body = {"action": "accept_risk", "comment": "Benefit outweighs the risk"}
+    profile = {"full_name": "Test Person", "birth_date": "2001-02-03", "sex": "f"}
+    if path == "/auth/register":
+        # a new person every time, so that the answer does not depend on the order of callers
+        number = uuid4().int % 10**9
+        body = profile | {
+            "phone": f"+77{number:09d}",
+            "login": f"new{number}",
+            "password": world.password,
+        }
+    if path.endswith("/profile"):
+        body = profile | {"phone": "+77010000000"}
     if path.endswith("/schedules"):
         body = {"prescription_ids": [ids["plain_id"]], "start_date": "2027-01-11"}
     if path.endswith("/times"):

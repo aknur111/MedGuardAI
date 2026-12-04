@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app import audit
 from app.api.deps import SessionDep, require_roles
+from app.api.profile import ProfileIn, phone_is_taken
 from app.models import (
     Alert,
     Decision,
@@ -107,4 +108,25 @@ def read_patient(patient: AccessiblePatient, user: ClinicalUser, session: Sessio
     if user.role is Role.DOCTOR:
         audit.record(session, user, "open_record", object_type="patient", object_id=patient.id)
         session.commit()
+    return profile
+
+
+@router.post("/{patient_id}/profile", response_model=PatientOut)
+def change_profile(
+    body: ProfileIn,
+    patient: AccessiblePatient,
+    user: Annotated[User, Depends(require_roles(Role.PATIENT))],
+    session: SessionDep,
+) -> PatientOut:
+    """The patient corrects the own profile; every change is journalled (FR-45)."""
+    if phone_is_taken(session, body.phone, except_patient=patient.id):
+        raise HTTPException(409, "This phone number belongs to another profile")
+    patient.full_name = body.full_name
+    patient.birth_date = body.birth_date
+    patient.sex = body.sex
+    patient.phone = body.phone
+    audit.record(session, user, "profile_change", object_type="patient", object_id=patient.id)
+    session.commit()
+    profile = PatientOut.model_validate(patient)
+    profile.accepted_risks = accepted_risks(session, patient.id)
     return profile
