@@ -1,5 +1,7 @@
 """Permission matrix: every endpoint is called by every role and without a session."""
 
+from uuid import uuid4
+
 import pytest
 from sqlalchemy import select
 
@@ -13,6 +15,7 @@ SIGNED_IN = EVERYONE - {None}
 MATRIX = {
     ("get", "/health"): EVERYONE,
     ("post", "/auth/login"): EVERYONE,
+    ("post", "/auth/register"): EVERYONE,
     ("post", "/auth/logout"): SIGNED_IN,
     ("get", "/auth/me"): SIGNED_IN,
     # The record of patient A, who belongs to clinic A.
@@ -30,6 +33,13 @@ MATRIX = {
     ("get", "/schedules/{schedule_id}"): {"doctor_a", "patient_a"},
     ("post", "/schedules/{schedule_id}/times"): {"doctor_a"},
     ("post", "/schedules/{schedule_id}/approve"): {"doctor_a"},
+    ("post", "/patients/{patient_id}/profile"): {"patient_a"},
+    ("get", "/icd10"): {"doctor_a", "doctor_b", "patient_a", "patient_b"},
+    ("get", "/patients/{patient_id}/history"): {"doctor_a", "patient_a"},
+    ("post", "/patients/{patient_id}/history"): {"patient_a"},
+    ("post", "/history/{entry_id}"): {"patient_a"},
+    ("post", "/history/{entry_id}/withdraw"): {"patient_a"},
+    ("post", "/history/{entry_id}/review"): {"doctor_a"},
 }
 
 
@@ -43,6 +53,7 @@ def fixture_ids(world):
         headers=world.headers("doctor_a"),
     ).json()
     doctor = world.headers("doctor_a")
+    entry_id = world.add_entry("a", "note", "Snores", source="patient_reported")
 
     def schedule():
         plain = world.propose("doctor_a", "a", "cetirizine", 10, 1).json()
@@ -56,6 +67,7 @@ def fixture_ids(world):
     world.client.post(f"/schedules/{approved['id']}/approve", headers=doctor)
     draft = schedule()
     return {
+        "entry_id": entry_id,
         "approved_id": approved["id"],
         "draft_id": draft["id"],
         "item_id": draft["items"][0]["id"],
@@ -86,6 +98,21 @@ def call(world, method, path, caller):
         body = {"entities": [{"verdict": "confirm", "kind": "note", "title": "Smokes"}]}
     if path.endswith("/decision"):
         body = {"action": "accept_risk", "comment": "Benefit outweighs the risk"}
+    profile = {"full_name": "Test Person", "birth_date": "2001-02-03", "sex": "f"}
+    if path == "/auth/register":
+        # a new person every time, so that the answer does not depend on the order of callers
+        number = uuid4().int % 10**9
+        body = profile | {
+            "phone": f"+77{number:09d}",
+            "login": f"new{number}",
+            "password": world.password,
+        }
+    if path.endswith("/profile"):
+        body = profile | {"phone": "+77010000000"}
+    if path.endswith(("/history", "/{entry_id}")) and method == "post":
+        body = {"kind": "note", "title": "Sleeps badly"}
+    if path.endswith("/review"):
+        body = {"verdict": "confirm"}
     if path.endswith("/schedules"):
         body = {"prescription_ids": [ids["plain_id"]], "start_date": "2027-01-11"}
     if path.endswith("/times"):
@@ -93,6 +120,8 @@ def call(world, method, path, caller):
     # Reading uses the approved schedule, changing uses the draft.
     schedule_id = ids["approved_id"] if method == "get" else ids["draft_id"]
     url = path.format(**ids, schedule_id=schedule_id)
+    if path == "/icd10":
+        url += "?query=I10"
     return world.client.request(method, url, headers=headers, json=body)
 
 
