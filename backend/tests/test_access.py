@@ -54,6 +54,10 @@ MATRIX = {
     ("get", "/admin/statistics"): {"admin"},
     ("get", "/admin/clinics"): {"admin"},
     ("post", "/admin/doctors/{doctor_id}/activation"): {"admin"},
+    ("get", "/admin/journal/logins"): {"admin"},
+    ("get", "/admin/journal/events"): {"admin"},
+    ("get", "/admin/journal/logins.csv"): {"admin"},
+    ("get", "/admin/journal/events.csv"): {"admin"},
 }
 
 

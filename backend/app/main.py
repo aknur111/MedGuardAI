@@ -7,6 +7,7 @@ from app.api import (
     health,
     history,
     icd10,
+    journals,
     patients,
     prescriptions,
     schedules,
@@ -29,6 +30,7 @@ def create_app() -> FastAPI:
     app.include_router(slots.router)
     app.include_router(appointments.router)
     app.include_router(admin.router)
+    app.include_router(journals.router)
     return app
 
 
