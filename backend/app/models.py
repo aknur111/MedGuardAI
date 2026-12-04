@@ -67,7 +67,10 @@ class EntrySource(enum.StrEnum):
 
 class EntryStatus(enum.StrEnum):
     ACTIVE = "active"
+    # Refused by a doctor. Kept in the log, never used by the safety check.
     REJECTED = "rejected"
+    # Removed or replaced by a newer entry. Kept in the log for the same reason.
+    WITHDRAWN = "withdrawn"
 
 
 class AppointmentStatus(enum.StrEnum):
@@ -146,7 +149,11 @@ class Patient(Base):
     sex: Mapped[str] = mapped_column(String(1))
     phone: Mapped[str | None] = mapped_column(String(32))
 
-    __table_args__ = (CheckConstraint("sex in ('f', 'm')", name="sex"),)
+    __table_args__ = (
+        CheckConstraint("sex in ('f', 'm')", name="sex"),
+        # One profile per phone number (FR-04); synthetic patients may have none.
+        Index("uq_patients_phone", "phone", unique=True),
+    )
 
 
 class HistoryEntry(Base):
@@ -167,6 +174,8 @@ class HistoryEntry(Base):
     confirmed_by: Mapped[int | None] = mapped_column(ForeignKey("doctors.id"))
     # The visit whose record this entry came from, if it did.
     visit_id: Mapped[int | None] = mapped_column(ForeignKey("visits.id"), index=True)
+    # The entry this one corrected, if any.
+    replaces_id: Mapped[int | None] = mapped_column(ForeignKey("history_entries.id"))
     recorded_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
