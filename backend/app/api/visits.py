@@ -63,6 +63,7 @@ class EntryOut(BaseModel):
     drug_id: int | None
     details: str | None
     source: str
+    recorded_at: datetime
     # False for a medicine or allergy that has no active substance yet (FR-19).
     mapped: bool
 
@@ -83,6 +84,8 @@ class VisitOut(BaseModel):
     version: int
     created_at: datetime
     entries: list[EntryOut]
+    # Pre-visit answers of the linked appointment that were not discarded (FR-15).
+    questionnaire: list[EntryOut]
 
 
 class VisitDetailOut(VisitOut):
@@ -98,6 +101,7 @@ def entry_out(entry: HistoryEntry) -> EntryOut:
         drug_id=entry.drug_id,
         details=entry.details,
         source=entry.source,
+        recorded_at=entry.recorded_at,
         mapped=entry.drug_id is not None or entry.kind not in ("medication", "allergy"),
     )
 
@@ -105,6 +109,16 @@ def entry_out(entry: HistoryEntry) -> EntryOut:
 def _versions(session: Session, visit_id: int) -> list[VisitVersion]:
     query = select(VisitVersion).where(VisitVersion.visit_id == visit_id)
     return list(session.scalars(query.order_by(VisitVersion.version)))
+
+
+def _questionnaire(session: Session, visit: Visit) -> list[HistoryEntry]:
+    if visit.appointment_id is None:
+        return []
+    query = select(HistoryEntry).where(
+        HistoryEntry.appointment_id == visit.appointment_id,
+        HistoryEntry.status == EntryStatus.ACTIVE,
+    )
+    return list(session.scalars(query.order_by(HistoryEntry.id)))
 
 
 def _visit_fields(session: Session, visit: Visit) -> dict:
@@ -123,6 +137,7 @@ def _visit_fields(session: Session, visit: Visit) -> dict:
         "version": latest or 1,
         "created_at": visit.created_at,
         "entries": [entry_out(entry) for entry in entries],
+        "questionnaire": [entry_out(entry) for entry in _questionnaire(session, visit)],
     }
 
 
