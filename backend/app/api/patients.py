@@ -16,6 +16,8 @@ from app.api.deps import SessionDep, require_roles
 from app.api.profile import ProfileIn, phone_is_taken
 from app.models import (
     Alert,
+    Appointment,
+    AppointmentStatus,
     Decision,
     DecisionAction,
     Doctor,
@@ -24,6 +26,7 @@ from app.models import (
     Prescription,
     Role,
     Severity,
+    Slot,
     User,
 )
 
@@ -33,15 +36,37 @@ router = APIRouter(prefix="/patients", tags=["patients"])
 ClinicalUser = Annotated[User, Depends(require_roles(Role.DOCTOR, Role.PATIENT))]
 
 
+def _booked_in_clinic(session: Session, patient_id: int, clinic_id: int) -> bool:
+    """The patient has an active booking with a doctor of this clinic (FR-12)."""
+    query = (
+        select(Appointment.id)
+        .join(Slot, Slot.id == Appointment.slot_id)
+        .join(Doctor, Doctor.id == Slot.doctor_id)
+        .where(
+            Appointment.patient_id == patient_id,
+            Appointment.status == AppointmentStatus.BOOKED,
+            Doctor.clinic_id == clinic_id,
+        )
+        .limit(1)
+    )
+    return session.scalar(query) is not None
+
+
 def accessible_patient(patient_id: int, user: ClinicalUser, session: SessionDep) -> Patient:
-    """A patient reaches only the own record, a doctor only patients of the own clinic."""
+    """A patient reaches only the own record.
+
+    A doctor reaches patients of the own clinic and patients who have booked there;
+    cancelling the booking takes that access away again.
+    """
     patient = session.get(Patient, patient_id)
     if patient is not None:
         if user.role is Role.PATIENT and patient.user_id == user.id:
             return patient
         if user.role is Role.DOCTOR:
             clinic_id = session.scalar(select(Doctor.clinic_id).where(Doctor.user_id == user.id))
-            if clinic_id is not None and patient.clinic_id == clinic_id:
+            if clinic_id is not None and (
+                patient.clinic_id == clinic_id or _booked_in_clinic(session, patient.id, clinic_id)
+            ):
                 return patient
     # The same answer for a missing record, so identifiers cannot be probed.
     raise HTTPException(403, "No access to this patient")

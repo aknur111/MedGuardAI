@@ -1,5 +1,7 @@
 """Permission matrix: every endpoint is called by every role and without a session."""
 
+from datetime import UTC, datetime, timedelta
+from itertools import count
 from uuid import uuid4
 
 import pytest
@@ -40,7 +42,20 @@ MATRIX = {
     ("post", "/history/{entry_id}"): {"patient_a"},
     ("post", "/history/{entry_id}/withdraw"): {"patient_a"},
     ("post", "/history/{entry_id}/review"): {"doctor_a"},
+    ("post", "/slots"): {"doctor_a", "doctor_b"},
+    ("get", "/slots/free"): {"doctor_a", "doctor_b", "patient_a", "patient_b"},
+    ("post", "/slots/{slot_id}"): {"doctor_a"},
+    ("post", "/slots/{slot_id}/remove"): {"doctor_a"},
+    ("post", "/slots/{slot_id}/book"): {"patient_a", "patient_b"},
+    ("get", "/appointments"): {"doctor_a", "doctor_b"},
+    ("get", "/appointments/mine"): {"patient_a", "patient_b"},
+    ("post", "/appointments/{appointment_id}/cancel"): {"doctor_a", "patient_a"},
+    ("post", "/appointments/{appointment_id}/questionnaire"): {"patient_a"},
 }
+
+
+# a different hour for every slot, so that no two slots or bookings overlap
+HOURS = count(24, 3)
 
 
 def fixture_ids(world):
@@ -66,7 +81,11 @@ def fixture_ids(world):
     approved = schedule()
     world.client.post(f"/schedules/{approved['id']}/approve", headers=doctor)
     draft = schedule()
+    hour = next(HOURS)
+    appointment = world.book("patient_a", world.add_slot(hours=hour)).json()
     return {
+        "appointment_id": appointment["id"],
+        "slot_id": world.add_slot(hours=hour + 1),
         "entry_id": entry_id,
         "approved_id": approved["id"],
         "draft_id": draft["id"],
@@ -113,6 +132,13 @@ def call(world, method, path, caller):
         body = {"kind": "note", "title": "Sleeps badly"}
     if path.endswith("/review"):
         body = {"verdict": "confirm"}
+    new_time = {"starts_at": (datetime.now(UTC) + timedelta(hours=next(HOURS))).isoformat()}
+    if path == "/slots":
+        body = {"slots": [new_time | {"duration_minutes": 30}]}
+    if path == "/slots/{slot_id}":
+        body = new_time | {"duration_minutes": 30}
+    if path.endswith("/questionnaire"):
+        body = {"complaints": "Headache"}
     if path.endswith("/schedules"):
         body = {"prescription_ids": [ids["plain_id"]], "start_date": "2027-01-11"}
     if path.endswith("/times"):
@@ -122,6 +148,8 @@ def call(world, method, path, caller):
     url = path.format(**ids, schedule_id=schedule_id)
     if path == "/icd10":
         url += "?query=I10"
+    if path == "/appointments":
+        url += "?day=2027-01-11&days=7"
     return world.client.request(method, url, headers=headers, json=body)
 
 

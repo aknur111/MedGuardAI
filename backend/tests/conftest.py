@@ -1,7 +1,7 @@
 import os
 import secrets
 import sys
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -92,6 +92,25 @@ class World:
             session.add(entry)
             session.commit()
             return entry.id
+
+    def add_slot(self, doctor="doctor_a", hours=24.0, minutes=30):
+        """A published slot, `hours` from now (negative for a past one)."""
+        from app import models as m
+
+        with self.session() as session:
+            doctor_id = session.scalar(
+                select(m.Doctor.id).join(m.User).where(m.User.login == doctor)
+            )
+            start = datetime.now(UTC) + timedelta(hours=hours)
+            slot = m.Slot(
+                doctor_id=doctor_id, starts_at=start, ends_at=start + timedelta(minutes=minutes)
+            )
+            session.add(slot)
+            session.commit()
+            return slot.id
+
+    def book(self, login, slot_id):
+        return self.client.post(f"/slots/{slot_id}/book", headers=self.headers(login))
 
     def add_colleague(self, login="doctor_a2"):
         """A second doctor in the clinic of patient A."""

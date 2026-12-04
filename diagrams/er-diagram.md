@@ -22,6 +22,7 @@ erDiagram
     appointments |o--o{ visits : "appointment_id"
     doctors ||--o{ visits : "doctor_id"
     patients ||--o{ visits : "patient_id"
+    appointments |o--o{ history_entries : "appointment_id"
     doctors |o--o{ history_entries : "confirmed_by"
     drugs |o--o{ history_entries : "drug_id"
     patients ||--o{ history_entries : "patient_id"
@@ -145,6 +146,7 @@ erDiagram
         integer doctor_id FK
         datetime starts_at
         datetime ends_at
+        datetime removed_at
     }
     appointments {
         integer id PK
@@ -173,6 +175,7 @@ erDiagram
         enum status
         integer confirmed_by FK
         integer visit_id FK
+        integer appointment_id FK
         integer replaces_id FK
         datetime recorded_at
     }
