@@ -14,6 +14,8 @@ erDiagram
     users |o--o| patients : "user_id"
     drugs |o--o{ rules : "drug_id"
     drugs |o--o{ rules : "other_drug_id"
+    doctors ||--o{ schedules : "doctor_id"
+    patients ||--o{ schedules : "patient_id"
     doctors ||--o{ slots : "doctor_id"
     patients ||--o{ appointments : "patient_id"
     slots ||--o{ appointments : "slot_id"
@@ -32,6 +34,8 @@ erDiagram
     visits ||--o{ visit_versions : "visit_id"
     prescriptions ||--o{ alerts : "prescription_id"
     rules |o--o{ alerts : "rule_id"
+    prescriptions ||--o{ schedule_items : "prescription_id"
+    schedules ||--o{ schedule_items : "schedule_id"
     alerts ||--o{ decisions : "alert_id"
     doctors ||--o{ decisions : "doctor_id"
     clinics {
@@ -126,6 +130,15 @@ erDiagram
         date source_date
         boolean active
     }
+    schedules {
+        integer id PK
+        integer patient_id FK
+        integer doctor_id FK
+        date start_date
+        enum status
+        datetime created_at
+        datetime approved_at
+    }
     slots {
         integer id PK
         integer doctor_id FK
@@ -200,6 +213,14 @@ erDiagram
         string source_version
         date source_date
         datetime created_at
+    }
+    schedule_items {
+        integer id PK
+        integer schedule_id FK
+        integer prescription_id FK
+        string meal
+        json times
+        date end_date
     }
     decisions {
         integer id PK

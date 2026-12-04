@@ -95,6 +95,12 @@ class DecisionAction(enum.StrEnum):
     CANCEL = "cancel"
 
 
+class ScheduleStatus(enum.StrEnum):
+    DRAFT = "draft"
+    APPROVED = "approved"
+    SUPERSEDED = "superseded"
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -366,6 +372,36 @@ class Decision(Base):
             name="accept_needs_comment",
         ),
     )
+
+
+class Schedule(Base):
+    """A daily intake schedule (FR-33). The patient sees it only once approved."""
+
+    __tablename__ = "schedules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"), index=True)
+    doctor_id: Mapped[int] = mapped_column(ForeignKey("doctors.id"))
+    start_date: Mapped[date]
+    status: Mapped[ScheduleStatus] = mapped_column(
+        _enum(ScheduleStatus, "schedule_status"),
+        default=ScheduleStatus.DRAFT,
+        server_default="draft",
+    )
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    approved_at: Mapped[datetime | None]
+
+
+class ScheduleItem(Base):
+    __tablename__ = "schedule_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    schedule_id: Mapped[int] = mapped_column(ForeignKey("schedules.id"), index=True)
+    prescription_id: Mapped[int] = mapped_column(ForeignKey("prescriptions.id"))
+    meal: Mapped[str] = mapped_column(String(20))
+    # "HH:MM" strings in time order.
+    times: Mapped[list[str]] = mapped_column(JSON)
+    end_date: Mapped[date]
 
 
 class AuditEvent(Base):
