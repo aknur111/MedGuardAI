@@ -8,7 +8,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
@@ -83,6 +83,30 @@ class World:
                 )
             )
             session.commit()
+
+    def add_colleague(self, login="doctor_a2"):
+        """A second doctor in the clinic of patient A."""
+        from app import models as m
+
+        with self.session() as session:
+            clinic_id = session.get(m.Patient, self.patient_ids["a"]).clinic_id
+            user = m.User(
+                login=login,
+                password_hash=session.scalar(select(m.User.password_hash).limit(1)),
+                role=m.Role.DOCTOR,
+            )
+            session.add(user)
+            session.flush()
+            session.add(
+                m.Doctor(
+                    user_id=user.id,
+                    clinic_id=clinic_id,
+                    full_name=login,
+                    specialty="Therapist",
+                )
+            )
+            session.commit()
+        return login
 
     def propose(self, login, letter, ingredient, dose_mg=500, times=3, days=5, **extra):
         body = {
