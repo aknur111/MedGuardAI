@@ -101,6 +101,7 @@ def test_a_scripted_session_of_20_actions_leaves_20_correct_events(world):
 def test_the_application_has_no_endpoint_that_edits_or_deletes_events(world):
     paths = world.client.app.openapi()["paths"]
 
-    assert not [path for path in paths if "audit" in path or "event" in path]
+    journal = {p: m for p, m in paths.items() if any(w in p for w in ("audit", "event", "journal"))}
+    assert journal and all(set(methods) == {"get"} for methods in journal.values())
     for methods in paths.values():
         assert not {"put", "patch", "delete"} & set(methods)
