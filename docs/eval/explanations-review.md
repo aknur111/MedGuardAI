@@ -3,7 +3,7 @@
 Every sentence that would be shown to the doctor in the evaluation run of 6 December 2026
 (`docs/eval/explanations.md`): the sentence, the passage it cites (0 = rule text) with the
 quote the model copied (cut at 160 characters), the verdict of the judge model
-(qwen3:14b, which saw the whole passage) and a first manual check by Claude, made from
+(qwen3:14b, which saw the whole passage) and a first manual check, made from
 the quote only. The last column is for a team member: `ok` or `unsupported`.
 The full passages are in `explanations.json`, written by
 `python -m ai.eval.explanations` next to this file (not committed: 0.3 MB).
