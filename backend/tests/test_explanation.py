@@ -42,7 +42,7 @@ NAMES = {
     "омепразол": "omeprazole",
 }
 
-QUOTE = "increases the risk of serious bleeding"
+QUOTE = "warfarin with NSAIDs such as ibuprofen increases the risk of serious bleeding"
 
 
 def sentence(text, passage=1, quote=QUOTE):
@@ -97,6 +97,7 @@ def test_a_supported_answer_is_shown_and_cites_its_passage():
     ("bad", "problem"),
     [
         (sentence("Риск кровотечения высок.", quote="raises the risk of fatal bleeding"), "quote"),
+        (sentence("Риск кровотечения повышается.", quote="Monitor INR closely."), "quote"),
         (sentence("Омепразол снижает риск кровотечения."), "another medicine"),
         (sentence("Риск кровотечения выше в 5 раз."), "number 5"),
         (sentence("Сочетание безопасно при контроле МНО."), "safe"),
@@ -118,7 +119,17 @@ def test_an_unsupported_sentence_is_dropped(bad, problem):
 def test_numbers_from_the_passage_are_allowed():
     text = "Риск кровотечения выше в 2 to 3 раза."
     result = explain(
-        answering({"sentences": [sentence(text, quote="Bleeding risk is 2 to 3 times higher")]})
+        answering(
+            {
+                "sentences": [
+                    sentence(
+                        text,
+                        quote="ibuprofen increases the risk of serious bleeding. Monitor INR "
+                        "closely. Bleeding risk is 2 to 3 times higher",
+                    )
+                ]
+            }
+        )
     )
 
     assert result.mode == "generated"
@@ -375,3 +386,115 @@ def test_another_clinic_cannot_ask_for_an_explanation(world):
     )
 
     assert response.status_code == 403
+
+
+def test_an_interaction_is_explained_only_from_interaction_sections():
+    """A warning can name the other drug only to compare with it (azithromycin label)."""
+    comparison = xp.Passage(
+        text="Studies showed a higher risk of cardiovascular death with azithromycin than "
+        "with amoxicillin.",
+        ingredient="azithromycin",
+        section="warnings_and_cautions",
+        distance=0.2,
+    )
+    alert = xp.AlertFacts(
+        kind="interaction",
+        level="informational",
+        proposed="amoxicillin",
+        conflicting="azithromycin",
+        other="azithromycin",
+        mechanism="Minor interaction.",
+        recommendation="Be aware of the combination.",
+    )
+
+    assert xp.evidence(alert, [comparison]) == []
+
+
+def test_at_most_three_passages_are_given_to_the_model():
+    many = [xp.Passage(text=LABEL.text, ingredient="warfarin", distance=0.1 * n) for n in range(5)]
+
+    assert len(xp.evidence(WARFARIN_IBUPROFEN, many)) == xp.PASSAGES
+
+
+def test_a_quote_must_speak_about_the_other_medicine():
+    """An ibuprofen passage about warfarin does not explain ibuprofen with apixaban."""
+    alert = xp.AlertFacts(
+        kind="interaction",
+        level="review",
+        proposed="apixaban",
+        conflicting="ibuprofen",
+        other="ibuprofen",
+        mechanism="An NSAID added to an anticoagulant raises the risk of bleeding.",
+        recommendation="Use paracetamol if possible.",
+    )
+    of_ibuprofen = xp.Passage(
+        text="The effects of warfarin and NSAIDs on GI bleeding are synergistic. Ibuprofen "
+        "may increase bleeding in patients on anticoagulants.",
+        ingredient="ibuprofen",
+        section="drug_interactions",
+        distance=0.2,
+    )
+    answer = {
+        "sentences": [
+            sentence("Риск ЖКК выше.", quote="The effects of warfarin and NSAIDs on GI bleeding"),
+            sentence(
+                "Ибупрофен может усилить кровотечение.",
+                quote="may increase bleeding in patients on anticoagulants",
+            ),
+        ]
+    }
+
+    result = xp.explain(alert, [of_ibuprofen], answering(answer), names=NAMES)
+
+    assert "does not speak about apixaban" in result.sentences[0].problem
+    assert result.sentences[1].problem is None
+    assert result.text == "Ибупрофен может усилить кровотечение."
+
+
+def test_medicines_named_only_in_a_label_passage_may_not_be_mentioned():
+    passage = xp.Passage(
+        text="Coadministration of warfarin with NSAIDs such as ibuprofen or with omeprazole "
+        "increases the risk of serious bleeding.",
+        ingredient="warfarin",
+        section="drug_interactions",
+        distance=0.2,
+    )
+    answer = {
+        "sentences": [
+            sentence(
+                "Омепразол тоже повышает риск.",
+                quote="NSAIDs such as ibuprofen or with omeprazole",
+            )
+        ]
+    }
+
+    result = explain(answering(answer), [passage])
+
+    assert "another medicine" in result.sentences[0].problem
+
+
+def test_a_rule_that_only_rates_the_pair_is_not_offered_as_a_source():
+    rated = xp.AlertFacts(
+        kind="interaction",
+        level="review",
+        proposed="ibuprofen",
+        conflicting="warfarin",
+        other="warfarin",
+        mechanism="DDInter 2.0 rates this combination as a moderate interaction.",
+        recommendation="Use with caution.",
+        generic_rule=True,
+    )
+    chat = answering(
+        {
+            "sentences": [
+                sentence("Возможна гиперкалиемия.", passage=0, quote="rates this combination as"),
+                sentence("Риск серьёзного кровотечения растёт."),
+            ]
+        }
+    )
+
+    result = xp.explain(rated, [LABEL], chat, names=NAMES)
+
+    assert "Фрагмент 0" not in chat.calls[0]
+    assert "general rating" in result.sentences[0].problem
+    assert result.text == "Риск серьёзного кровотечения растёт."

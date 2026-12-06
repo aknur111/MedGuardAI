@@ -91,6 +91,7 @@ def alerts(pairs: dict, rng: random.Random) -> list[xp.AlertFacts]:
                 other=other,
                 mechanism=mechanism,
                 recommendation=recommendation,
+                generic_rule=pair.ingredients not in texts,
             )
         )
     return facts
@@ -132,8 +133,40 @@ def nearest(
     scored.sort(key=lambda item: item[0])
     return [
         xp.Passage(**{**vars(p), "distance": distance})
-        for distance, p in scored[: xp.PASSAGES + 1]
+        for distance, p in scored[: xp.CANDIDATES]
     ]
+
+
+def judge_source(alert: xp.AlertFacts, number: int, evidence: list[xp.Passage]) -> str:
+    """What the judge sees: the cited text with where it comes from. The rule text is
+    the engine's statement about exactly this pair, so naming the two medicines is
+    supported by it."""
+    if number == 0:
+        return (
+            f"MedGuard rule for the combination of {alert.proposed} and {alert.other}: "
+            f"{alert.rule_text}"
+        )
+    passage = evidence[number - 1]
+    return (
+        f"From the {passage.ingredient} drug label ({passage.section}): {passage.text}"
+    )
+
+
+def rejudge(path: Path, judge_chat) -> dict:
+    """Judge the shown sentences of an earlier run again, with `judge_source`."""
+    data = json.loads(path.read_text())
+    for record in data["records"]:
+        alert = xp.AlertFacts(**record["alert"])
+        evidence = [
+            xp.Passage(text=e["text"], ingredient=e["ingredient"], section=e["section"])
+            for e in record["evidence"]
+        ]
+        for shown in record["shown"]:
+            shown["source"] = judge_source(alert, shown["passage"], evidence)
+            shown["supported"], shown["why"] = judge(
+                judge_chat, shown["text"], shown["source"]
+            )
+    return data
 
 
 def judge(chat, statement: str, passage: str) -> tuple[bool | None, str]:
@@ -165,7 +198,25 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--machine", default="not stated")
     parser.add_argument("--out", default="docs/eval/explanations")
+    parser.add_argument(
+        "--rejudge", type=Path, help="Judge an earlier run's JSON again"
+    )
     args = parser.parse_args(argv)
+
+    if args.rejudge:
+        data = rejudge(args.rejudge, ollama_chat(args.url, args.judge, timeout=300))
+        data["meta"]["judge"] = args.judge + " (judged again with the source named)"
+        out = Path(args.out)
+        out.with_suffix(".json").write_text(
+            json.dumps(data, ensure_ascii=False, indent=1)
+        )
+        text = report(data["records"], data["meta"])
+        out.with_suffix(".md").write_text(text, encoding="utf-8")
+        (out.parent / f"{out.name}-review.md").write_text(
+            review(data["records"]), encoding="utf-8"
+        )
+        print(text)
+        return 0
 
     from load_knowledge import download_ddinter
 
@@ -194,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
     similarity = xp.similarity_from(embed)
 
     # Load the writing model once before timing, as a running server would have it.
-    chat(xp.SYSTEM, "Ответь JSON.", xp.SCHEMA)
+    ollama_chat(args.url, args.model, timeout=600)(xp.SYSTEM, "Ответь JSON.", xp.SCHEMA)
     records, results = [], []
     for number, alert in enumerate(sample, 1):
         query = embed([xp.query_text(alert)])[0]
@@ -243,11 +294,7 @@ def main(argv: list[str] | None = None) -> int:
         for s in result.sentences:
             if s.problem is not None:
                 continue
-            source = (
-                alert.rule_text
-                if s.passage == 0
-                else result.evidence[s.passage - 1].text
-            )
+            source = judge_source(alert, s.passage, result.evidence)
             verdict, why = judge(judge_chat, s.text, source)
             record["shown"].append(
                 {

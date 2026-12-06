@@ -1,43 +1,68 @@
 # Alert explanation evaluation (MED-33)
 
-2026-12-06 09:48 UTC: model qwen3.5:4b, embeddings bge-m3, judge qwen3:14b, Colab T4 16 GB; 100 interaction alerts, 643 label passages.
+2026-12-06 13:55 UTC: model qwen3.5:4b, embeddings bge-m3, judge qwen3:14b, Colab T4 16 GB; 100 interaction alerts (seed 2028), 643 label passages.
 
 | | Count |
 |---|---|
-| Alerts with a generated explanation | 29 |
-| Alerts shown the rule text (fallback) | 71 |
-| Sentences shown to the doctor | 78 |
-| ... judged unsupported | 3 of 78 |
-| Sentences dropped by the checks | 2 |
+| Alerts with a generated explanation | 41 |
+| Alerts shown the rule text (fallback) | 59 |
+| Sentences shown to the doctor | 90 |
+| ... judged unsupported | 5 of 90 |
+| Sentences dropped by the checks | 58 |
 
-Unsupported statements among those shown: **3.8 %** (FR-32 target at most 5 %: **met**).
-Time per generated explanation: median 5.1 s, max 11.0 s.
+Unsupported statements among those shown: **5.6 %** (FR-32 target at most 5 %: **not met**).
+Time per generated explanation: median 5.9 s, max 25.2 s.
 
 ## Why the rule text was shown
 
-- No label passage supports this alert: 46
-- No sentence of the model is supported by a label passage: 25
+- No label passage supports this alert: 43
+- No sentence of the model is supported by a label passage: 16
 
 ## Why sentences were dropped
 
-- the quote is not in the cited passage: 2
+- the quote does not speak about the other medicine: 47 (ibuprofen 8, losartan 4, carbamazepine 4, clarithromycin 4, diclofenac 4, lisinopril 3, warfarin 3, enalapril 3, valsartan 2, apixaban 2, rivaroxaban 2, atorvastatin 1, azithromycin 1, omeprazole 1)
+- the quote is not in the cited passage: 7
+- cites the general rating, not a passage: 5
+- names another medicine: 2
+- cites a passage that was not given: 2
 
 ## Sentences judged unsupported
 
-- 9 (apixaban + diclofenac): Сочетание апиксабана и диклофенака повышает риск желудочно-кишечного кровотечения, так как НПВС увеличивают вероятность кровотечений. — The passage says NSAIDs, including diclofenac, may increase the risk of bleeding, but does not mention apixaban or the combination.
-- 15 (warfarin + rivaroxaban): Сочетание этих препаратов значительно повышает риск кровотечений, так как ривароксабан увеличивает вероятность кровотечения при одновременном использовании с варфарином. — The passage lists drugs that raise bleeding risk with warfarin; rivaroxaban is not among them.
-- 98 (clarithromycin + omeprazole): Сочетание омепразола и кларитромицина требует осторожности из-за риска гиперчувствительности к компонентам препарата. — The passage does not say the combination needs caution because of hypersensitivity; it adds a specific risk.
+- 5 (apixaban + naproxen), sentence 1, cites the rule text: the judge objects that the text does not name apixaban or naproxen.
+- 6 (apixaban + rivaroxaban): the rivaroxaban label speaks of "other anticoagulants", not of apixaban.
+- 12 (rivaroxaban + naproxen), sentences 1 and 2, cite the rule text: same objection as 5.
+- 12 (rivaroxaban + naproxen), sentence 3: the naproxen label speaks of "anticoagulants such as warfarin", not of rivaroxaban.
 
 ## Manual check
 
-A first manual check of all 78 sentences (`explanations-review.md`) agrees with the three
-above and finds two more the judge accepted:
+A first manual check of all 90 sentences (`explanations-review.md`) disagrees with the
+judge in both directions:
 
-- 99 (amoxicillin + azithromycin): the passage compares azithromycin with amoxicillin, it
-  does not say that taking them together raises the risk of cardiovascular death;
-- 27 (rivaroxaban + ibuprofen): a statement about warfarin is carried over to all
-  anticoagulants.
+- the three sentences that cite the rule text are supported: fragment 0 is the engine's
+  rule for exactly that pair, but the judge was shown it without saying so. The two that
+  read "other anticoagulants" / "anticoagulants" as covering apixaban and rivaroxaban are
+  supported too;
+- the judge accepted two sentences of alert 98 (omeprazole + clarithromycin) that say the
+  label tells to avoid the combination; it only refers to the contraindications of
+  clarithromycin and amoxicillin, and the two are given together against H. pylori.
 
-That makes 5 of 78 (6.4 %), above the 5 % target, with four more sentences to check
-against the full passage. The judge result alone is not enough evidence for FR-32; the
-team review in `explanations-review.md` decides.
+By the manual check 2 of 90 sentences are unsupported (2.2 %), with one more to check
+against the full passage (94). The judge (5.6 %) and the manual check (2.2 %) are on
+opposite sides of the 5 % target, so the team review decides.
+
+`python -m ai.eval.explanations --rejudge <run>.json` now shows the judge where each
+fragment comes from (the rule for this pair, or which label and section); it has not
+been run yet because the Colab session ended.
+
+## Earlier runs
+
+| Run | Change | Generated | Shown | Judge unsupported | Manual check |
+|---|---|---|---|---|---|
+| 1 (seed 2026) | first version | 29 | 78 | 3 (3.8 %) | 5 (6.4 %) |
+| 2 (seed 2027) | interaction sections only; prompt: cite a label, no carry-over | 54 | 144 | 8 (5.6 %) | about 13 (9 %) |
+| 3 (seed 2028) | quote must name the other medicine; no generic rating as a source; no medicines from label passages | 41 | 90 | 5 (5.6 %) | 2 (2.2 %) |
+
+The major and minor DDInter pairs are in every sample and only the moderate ones are
+drawn by the seed, so the three samples overlap; the runs are not independent test sets.
+Run 2 showed that more explanations also brought more unsupported ones; the checks of run
+3 drop most of them (58 sentences dropped) at the cost of 13 explanations.

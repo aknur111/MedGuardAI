@@ -32,7 +32,12 @@ from app.knowledge import US_NAMES
 MAX_DISTANCE = 0.55  # cosine distance between the alert and a passage (bge-m3)
 MIN_SIMILARITY = 0.45  # cosine similarity between a sentence and its quote (bge-m3)
 MIN_QUOTE = 20  # characters
-PASSAGES = 3
+PASSAGES = 3  # passages given to the model
+CANDIDATES = 8  # passages retrieved before the evidence filter
+
+# An interaction is explained only from the parts of a label that speak about other
+# medicines: a warning elsewhere can name a second drug only to compare with it.
+INTERACTION_SECTIONS = ("drug_interactions", "boxed_warning", "contraindications")
 
 # Words that let a passage of one label count as evidence about the other substance.
 GROUP_WORDS: dict[str, tuple[str, ...]] = {
@@ -95,8 +100,13 @@ SYSTEM = """Ты помогаешь врачу понять предупрежд
 сделать. Опирайся только на пронумерованные фрагменты инструкций ниже (0 — текст правила).
 Для каждого предложения укажи номер фрагмента (passage) и скопируй из него дословно
 слова, на которых предложение основано (quote, на языке фрагмента, не меньше 5 слов).
+Хотя бы одно предложение должно опираться на фрагмент инструкции (номер 1 и больше),
+а не только на текст правила.
+Не переноси сказанное об одном лекарстве на другое или на всю группу: если фрагмент
+говорит о варфарине, не пиши этого о другом антикоагулянте.
 Не добавляй других лекарств, чисел и фактов, которых нет во фрагментах.
-Не пиши, что сочетание безопасно. Ответ только JSON по схеме."""
+Названия лекарств пиши по-русски. Не пиши, что сочетание безопасно.
+Ответ только JSON по схеме."""
 
 
 @dataclass(frozen=True)
@@ -110,6 +120,9 @@ class AlertFacts:
     other: str | None  # second ingredient of an interaction, if any
     mechanism: str
     recommendation: str
+    # True when the rule only gives the source's rating (DDInter without curated text):
+    # then it says nothing the model could explain from, and is not offered to it.
+    generic_rule: bool = False
 
     @property
     def rule_text(self) -> str:
@@ -167,6 +180,8 @@ def evidence(
     for passage in passages:
         if passage.distance > max_distance:
             continue
+        if alert.other and passage.section and passage.section not in INTERACTION_SECTIONS:
+            continue
         if alert.other:
             # A passage of one label must speak about the other substance or its group.
             target = alert.other if passage.ingredient == alert.proposed else alert.proposed
@@ -174,7 +189,7 @@ def evidence(
             if not any(word in _plain(passage.text) for word in words):
                 continue
         kept.append(passage)
-    return kept
+    return kept[:PASSAGES]
 
 
 def build_prompt(alert: AlertFacts, passages: list[Passage]) -> str:
@@ -182,8 +197,9 @@ def build_prompt(alert: AlertFacts, passages: list[Passage]) -> str:
         f"Предупреждение: {alert.level}, {alert.kind}.",
         f"Назначаемое лекарство: {alert.proposed}. Конфликт: {alert.conflicting}.",
         "",
-        f"Фрагмент 0 (текст правила): {alert.rule_text}",
     ]
+    if not alert.generic_rule:
+        lines.append(f"Фрагмент 0 (текст правила): {alert.rule_text}")
     for number, passage in enumerate(passages, 1):
         lines.append(
             f"Фрагмент {number} (инструкция {passage.ingredient}, {passage.section}): "
@@ -228,6 +244,8 @@ def problem_of(
     sources = [alert.rule_text] + [p.text for p in passages]
     if not 0 <= sentence.passage < len(sources):
         return "cites a passage that was not given"
+    if sentence.passage == 0 and alert.generic_rule:
+        return "cites the general rating, not a passage"
     source = sources[sentence.passage]
     quote = _plain(sentence.quote)
     if len(quote) < MIN_QUOTE or quote not in _plain(source):
@@ -235,13 +253,20 @@ def problem_of(
     lowered = sentence.text.casefold()
     if any(word in lowered for word in REASSURANCE):
         return "says the combination is safe"
-    # Medicines of the alert, and any the sources themselves name (such as the
-    # paracetamol a rule recommends instead), may be mentioned.
-    everything = _plain(" ".join(sources))
+    if alert.other and sentence.passage >= 1:
+        # The words relied on must themselves speak about the other medicine: a warfarin
+        # statement in an ibuprofen label does not explain ibuprofen with apixaban.
+        label = passages[sentence.passage - 1].ingredient
+        target = alert.other if label == alert.proposed else alert.proposed
+        if not any(word in quote for word in GROUP_WORDS.get(target, (target,))):
+            return f"the quote does not speak about {target}"
+    # Medicines of the alert, and those the rule text names (such as the paracetamol it
+    # recommends instead), may be mentioned; others named in a label passage may not.
+    rule = _plain(alert.rule_text)
     allowed = {alert.proposed, alert.other} | {
         ingredient
         for ingredient in set(names.values())
-        if ingredient in everything or US_NAMES.get(ingredient, "~") in everything
+        if ingredient in rule or US_NAMES.get(ingredient, "~") in rule
     }
     for name, ingredient in names.items():
         if ingredient not in allowed and occurs_in(name, sentence.text):

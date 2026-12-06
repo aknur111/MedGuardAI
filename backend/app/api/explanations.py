@@ -34,6 +34,8 @@ from app.models import (
 
 router = APIRouter(tags=["safety check"])
 
+GENERIC_MECHANISMS = {mechanism for mechanism, _ in knowledge.GENERIC_TEXT.values()}
+
 
 @dataclass(frozen=True)
 class Models:
@@ -101,6 +103,7 @@ def alert_facts(
         other=other,
         mechanism=alert.mechanism,
         recommendation=alert.recommendation,
+        generic_rule=alert.mechanism in GENERIC_MECHANISMS,
     )
 
 
@@ -112,7 +115,7 @@ def retrieve(session: Session, facts: explanation.AlertFacts, embed: explanation
         ).all()
     )
     vector = embed([explanation.query_text(facts)])[0]
-    rows = knowledge.nearest_passages(session, vector, list(drugs), limit=explanation.PASSAGES + 1)
+    rows = knowledge.nearest_passages(session, vector, list(drugs), limit=explanation.CANDIDATES)
     return [
         explanation.Passage(
             text=chunk.content,

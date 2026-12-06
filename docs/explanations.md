@@ -13,16 +13,22 @@ creates or removes an alert.
 3. Otherwise `app/api/explanations.py` builds a query from the alert (substances and
    mechanism), embeds it with bge-m3 and takes the nearest label passages of the two
    substances from `label_chunks` (pgvector, MED-29).
-4. `app/explanation.py` keeps only passages that are close enough (cosine distance at most
-   0.55) and, for an interaction, name the other substance or its group (for example a
-   warfarin passage must mention ibuprofen, NSAIDs or anti-inflammatory drugs). This is
-   the evidence. Without evidence the model is not asked at all.
+4. `app/explanation.py` keeps up to three passages that are close enough (cosine distance
+   at most 0.55) and, for an interaction, come from the drug interaction, boxed warning
+   or contraindication sections and name the other substance or its group (for example
+   a warfarin passage must mention ibuprofen, NSAIDs or anti-inflammatory drugs). This
+   is the evidence. Without evidence the model is not asked at all.
 5. The model (qwen3.5:4b) writes one to three Russian sentences. For each it gives the
    number of the passage it rests on (0 is the rule text) and copies the words of that
    passage (`quote`).
 6. Each sentence is checked without the model and dropped if:
    - the quote is not in the cited passage, or is shorter than 20 characters;
-   - it names a medicine that is neither in the alert nor in the sources;
+   - for an interaction, the quote itself does not name the other substance or its
+     group (a warfarin statement in an ibuprofen label does not explain ibuprofen with
+     apixaban);
+   - it cites the rule text when that only gives the DDInter rating (then the rule
+     text is not offered to the model at all);
+   - it names a medicine that is neither in the alert nor in the rule text;
    - it contains a number that is not in the sources;
    - it says the combination is safe;
    - it is far in meaning from its quote (bge-m3 cosine similarity below 0.45).
@@ -57,30 +63,25 @@ pgvector) and runs the explanation. Every sentence that would be shown is judged
 its passage by a larger model; `docs/eval/explanations-review.md` lists them all for a
 manual check by a team member.
 
-## Results (6 December 2026, Colab T4)
+## Results
 
-100 interaction alerts, 643 label passages of 27 substances
-(`docs/eval/explanations.md`):
+Third run, 6 December 2026, 100 interaction alerts, 643 label passages of 27 substances
+(`docs/eval/explanations.md`, with the two earlier runs):
 
-- 29 alerts got a generated explanation (78 sentences shown, median 5.1 s);
-- 71 showed the rule text: 46 because no label passage names the other substance,
-  25 because the model only cited the rule text (fragment 0);
-- the checks dropped 2 sentences whose quote was not in the passage;
-- the judge model found 3 of 78 shown sentences unsupported (3.8 %); a first manual
-  check finds 5 (6.4 %), with 4 more to check against the full passage. **FR-32's 5 %
-  is therefore not yet shown**; the team review in `docs/eval/explanations-review.md`
-  decides.
+- 41 alerts got a generated explanation (90 sentences shown, median 5.9 s);
+- 59 showed the rule text: 43 because no interaction passage names the other
+  substance, 16 because no sentence survived the checks;
+- the checks dropped 58 sentences, 47 of them because the quote did not speak about the
+  other medicine;
+- the judge model found 5 of 90 shown sentences unsupported (5.6 %), a first manual
+  check 2 (2.2 %). They disagree on different sentences (see the evaluation page), so
+  **FR-32's 5 % is decided by the team review** in `docs/eval/explanations-review.md`.
 
-What fails and what to try next:
+Known issues:
 
-- a passage can name both substances without being about their combination (99:
-  azithromycin compared with amoxicillin). The check cannot see this; restricting
-  interaction evidence to the `drug_interactions` and boxed-warning sections, or a
-  sentence-level judge at run time, would;
-- a statement about one medicine is carried over to its group (27: warfarin to
-  rivaroxaban). The prompt should forbid it;
-- 25 explanations fell back only because the model leaned on the rule text: the prompt
-  should ask for at least one sentence from a label passage;
-- two sentences mix Russian and English names.
-
-Any change should be measured on a new sample (another `--seed`), not on this one.
+- the model can over-read a reference ("see the contraindications of clarithromycin")
+  as an instruction to avoid the combination (alert 98); no deterministic check catches
+  this yet;
+- two sentences mix Russian and Latin letters in a name;
+- more than half of the alerts get only the rule text: the labels of many of our pairs
+  do not mention the other substance in their interaction sections.
