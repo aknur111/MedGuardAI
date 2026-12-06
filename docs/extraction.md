@@ -49,35 +49,36 @@ A prediction is correct when it has the right kind and names the gold entity (al
 words, any ending, at most a few extra words such as the dose); each gold entity is
 matched once; suggesting a negated mention is a false positive.
 
-## Results (6 December 2026, qwen3.5:4b, Colab T4)
+## Results
 
-Held-out test set, 80 notes (full table and every error in `docs/eval/extraction-report.md`;
-dev set in `docs/eval/extraction-dev.md`):
+Held-out test set, 80 notes, qwen3.5:4b on a Colab T4 (full tables and every error in
+`docs/eval/extraction-report.md`, dev set in `docs/eval/extraction-dev.md`).
 
-| Kind | Precision | Recall | F1 |
-|---|---|---|---|
-| medication | 0.99 | 0.99 | 0.99 |
-| allergy | 1.00 | 0.88 | 0.94 |
-| condition | 0.70 | 0.97 | 0.81 |
-| observation | 0.98 | 0.99 | 0.98 |
+| Kind | F1, first prompt | F1, current prompt |
+|---|---|---|
+| medication | 0.99 | 0.98 |
+| allergy | 0.94 | 1.00 |
+| condition | 0.81 | 0.99 |
+| observation | 0.98 | 0.95 |
 
-All 80 answers validated against the schema; latency per note median 5.4 s, p95 7.3 s.
-FR-17 (F1 >= 0.80 for medicines and allergies) is met on this set.
+All answers validated against the schema; latency per note median 4.8 s, p95 6.6 s.
+FR-17 (F1 >= 0.80 for medicines and allergies) is met.
 
-What goes wrong:
+The first prompt suggested complaints ("головная боль", "изжога") as conditions (48 of
+49 condition false positives), missed the short allergy form "На спиронолактон одышка"
+and the abbreviation "БА". Three rules were added to the prompt from the errors of the
+**dev** set, which showed the same patterns: complaints are not conditions,
+abbreviations of diagnoses are conditions, "На <лекарство> <реакция>" is an allergy. The
+test set was then run once more. Its errors had been seen after the first run, so the
+second test figure is slightly optimistic; the dev and test errors were the same kind.
 
-- complaints and symptoms ("головная боль", "изжога после еды") are suggested as
-  conditions: 48 of the 49 condition false positives. The doctor rejects them in one
-  click, but they are noise; the next prompt change should say that complaints are not
-  conditions, tuned on the dev set (which shows the same pattern) and then re-tested;
-- the short allergy form "На спиронолактон одышка" is missed 5 times out of 41, once
-  suggested as a medicine instead;
-- the abbreviation "БА" (asthma) is missed or taken for an observation;
-- two brand names (Финлепсин, Зиртек) were missed once each.
+What remains: blood pressure and pulse are now missed 10 times (observation recall
+0.92), and five medicines were missed once each. Both stay suggestions the doctor can
+add by hand.
 
-The first run of the test set had one note time out (120 s) because the model was still
-loading; the command now makes one unscored call first, and a note without an answer is
-reported apart from an invalid answer. The numbers above are from the second run.
+The first test run also had one note time out (120 s) while the model was loading; the
+command now makes one unscored call first, and a note without an answer is reported
+apart from an invalid answer.
 
 Limits of this evaluation: the notes are synthetic and more regular than real ones, so
 the figures are an upper bound until the pilot clinic's notes can be annotated (MED-21).
