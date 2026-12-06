@@ -1,0 +1,359 @@
+"""Explanations of alerts from label passages (MED-33, FR-32, NFR-03).
+
+The alert itself comes from the Drug Safety Engine and never changes here. This module
+only adds a short text for the doctor:
+
+1. label passages of the two substances are retrieved (pgvector, MED-29) and kept only
+   if they are close to the alert and, for an interaction, name the other substance or
+   its group: that is the evidence;
+2. the local model writes one to three Russian sentences; each sentence names the
+   passage it relies on and copies the words of that passage it rests on (`quote`);
+3. every sentence is checked without the model: the quote must really be in the cited
+   passage, the sentence must be close in meaning to the quote, it may not bring in
+   another medicine, a number that is not in the sources, or a reassurance that
+   contradicts the alert. Sentences that fail are dropped;
+4. if no passage is found, the model is not available, its answer is invalid, or no
+   sentence citing a label passage survives, the doctor sees the rule text instead.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+
+import httpx
+
+from app.extraction import Chat, ModelUnavailable, occurs_in
+from app.knowledge import US_NAMES
+
+MAX_DISTANCE = 0.55  # cosine distance between the alert and a passage (bge-m3)
+MIN_SIMILARITY = 0.45  # cosine similarity between a sentence and its quote (bge-m3)
+MIN_QUOTE = 20  # characters
+PASSAGES = 3
+
+# Words that let a passage of one label count as evidence about the other substance.
+GROUP_WORDS: dict[str, tuple[str, ...]] = {
+    "warfarin": ("warfarin", "anticoagulant", "coumarin", "vitamin k antagonist"),
+    "apixaban": ("apixaban", "anticoagulant", "factor xa"),
+    "rivaroxaban": ("rivaroxaban", "anticoagulant", "factor xa"),
+    "ibuprofen": ("ibuprofen", "nsaid", "anti-inflammatory"),
+    "naproxen": ("naproxen", "nsaid", "anti-inflammatory"),
+    "diclofenac": ("diclofenac", "nsaid", "anti-inflammatory"),
+    "paracetamol": ("acetaminophen", "paracetamol"),
+    "lisinopril": ("lisinopril", "ace inhibitor", "renin-angiotensin"),
+    "enalapril": ("enalapril", "ace inhibitor", "renin-angiotensin"),
+    "losartan": ("losartan", "angiotensin receptor blocker", "arb", "renin-angiotensin"),
+    "valsartan": ("valsartan", "angiotensin receptor blocker", "arb", "renin-angiotensin"),
+    "spironolactone": ("spironolactone", "potassium-sparing", "aldosterone antagonist"),
+    "amoxicillin": ("amoxicillin", "penicillin"),
+    "cefuroxime": ("cefuroxime", "cephalosporin"),
+    "azithromycin": ("azithromycin", "macrolide"),
+    "clarithromycin": ("clarithromycin", "macrolide", "cyp3a4 inhibitor", "strong cyp3a"),
+    "ciprofloxacin": ("ciprofloxacin", "fluoroquinolone", "quinolone"),
+    "levofloxacin": ("levofloxacin", "fluoroquinolone", "quinolone"),
+    "atorvastatin": ("atorvastatin", "statin", "hmg-coa"),
+    "simvastatin": ("simvastatin", "statin", "hmg-coa"),
+    "omeprazole": ("omeprazole", "proton pump inhibitor", "ppi"),
+    "cetirizine": ("cetirizine", "antihistamine", "cns depressant"),
+    "metformin": ("metformin", "biguanide"),
+    "levothyroxine": ("levothyroxine", "thyroid hormone"),
+    "carbamazepine": ("carbamazepine", "cyp3a4 inducer", "strong cyp3a4 inducer"),
+    "sertraline": ("sertraline", "ssri", "serotonin"),
+    "salbutamol": ("albuterol", "salbutamol", "beta-agonist", "beta2-agonist"),
+}
+
+# A sentence that says the combination is fine contradicts the alert (NFR-03).
+REASSURANCE = ("безопасн", "не опасн", "без риска", "не представляет", "можно спокойно")
+
+SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "sentences": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "passage": {"type": "integer"},
+                    "quote": {"type": "string"},
+                },
+                "required": ["text", "passage", "quote"],
+            },
+        }
+    },
+    "required": ["sentences"],
+}
+
+SYSTEM = """Ты помогаешь врачу понять предупреждение системы проверки назначений.
+Предупреждение уже выдано правилом, его уровень менять нельзя.
+Напиши от одного до трёх коротких предложений по-русски: почему сочетание опасно и что
+сделать. Опирайся только на пронумерованные фрагменты инструкций ниже (0 — текст правила).
+Для каждого предложения укажи номер фрагмента (passage) и скопируй из него дословно
+слова, на которых предложение основано (quote, на языке фрагмента, не меньше 5 слов).
+Не добавляй других лекарств, чисел и фактов, которых нет во фрагментах.
+Не пиши, что сочетание безопасно. Ответ только JSON по схеме."""
+
+
+@dataclass(frozen=True)
+class AlertFacts:
+    """What the engine decided; the explanation may describe it, never change it."""
+
+    kind: str
+    level: str
+    proposed: str  # ingredient
+    conflicting: str  # ingredient, group or condition, as in the alert
+    other: str | None  # second ingredient of an interaction, if any
+    mechanism: str
+    recommendation: str
+
+    @property
+    def rule_text(self) -> str:
+        return f"{self.mechanism} {self.recommendation}".strip()
+
+
+@dataclass(frozen=True)
+class Passage:
+    text: str
+    id: int | None = None
+    ingredient: str = ""
+    section: str = ""
+    source: str = ""
+    url: str | None = None
+    distance: float = 0.0
+
+
+@dataclass
+class Sentence:
+    text: str
+    passage: int
+    quote: str
+    problem: str | None = None  # why it was dropped
+
+
+@dataclass
+class Explanation:
+    text: str
+    mode: str  # "generated" or "fallback"
+    reason: str | None = None  # why the rule text is shown instead
+    cited: list[Passage] = field(default_factory=list)
+    sentences: list[Sentence] = field(default_factory=list)
+    model: str = ""
+    seconds: float = 0.0
+    evidence: list[Passage] = field(default_factory=list)  # what the model was given
+    unavailable: bool = False  # the model could not be reached: worth trying again later
+
+
+Similarity = Callable[[str, str], float]
+
+
+def fallback(alert: AlertFacts, reason: str, **extra) -> Explanation:
+    return Explanation(text=alert.rule_text, mode="fallback", reason=reason, **extra)
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip().casefold()
+
+
+def evidence(
+    alert: AlertFacts, passages: Iterable[Passage], max_distance: float = MAX_DISTANCE
+) -> list[Passage]:
+    """The retrieved passages that can support an explanation of this alert."""
+    kept = []
+    for passage in passages:
+        if passage.distance > max_distance:
+            continue
+        if alert.other:
+            # A passage of one label must speak about the other substance or its group.
+            target = alert.other if passage.ingredient == alert.proposed else alert.proposed
+            words = GROUP_WORDS.get(target, (target,))
+            if not any(word in _plain(passage.text) for word in words):
+                continue
+        kept.append(passage)
+    return kept
+
+
+def build_prompt(alert: AlertFacts, passages: list[Passage]) -> str:
+    lines = [
+        f"Предупреждение: {alert.level}, {alert.kind}.",
+        f"Назначаемое лекарство: {alert.proposed}. Конфликт: {alert.conflicting}.",
+        "",
+        f"Фрагмент 0 (текст правила): {alert.rule_text}",
+    ]
+    for number, passage in enumerate(passages, 1):
+        lines.append(
+            f"Фрагмент {number} (инструкция {passage.ingredient}, {passage.section}): "
+            f"{passage.text}"
+        )
+    return "\n".join(lines)
+
+
+def parse(answer: str) -> list[Sentence] | None:
+    """Sentences of a schema-valid answer, or None."""
+    try:
+        data = json.loads(answer)
+    except (TypeError, json.JSONDecodeError):
+        return None
+    items = data.get("sentences") if isinstance(data, dict) else None
+    if not isinstance(items, list) or not 1 <= len(items) <= 3:
+        return None
+    sentences = []
+    for item in items:
+        if not isinstance(item, dict):
+            return None
+        text, number, quote = item.get("text"), item.get("passage"), item.get("quote")
+        if not (isinstance(text, str) and isinstance(quote, str)) or type(number) is not int:
+            return None
+        if not text.strip():
+            return None
+        sentences.append(Sentence(text.strip(), number, quote.strip()))
+    return sentences
+
+
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def problem_of(
+    sentence: Sentence,
+    alert: AlertFacts,
+    passages: list[Passage],
+    names: dict[str, str],
+    similarity: Similarity | None,
+) -> str | None:
+    """Why the sentence is not supported by its source, or None if it is."""
+    sources = [alert.rule_text] + [p.text for p in passages]
+    if not 0 <= sentence.passage < len(sources):
+        return "cites a passage that was not given"
+    source = sources[sentence.passage]
+    quote = _plain(sentence.quote)
+    if len(quote) < MIN_QUOTE or quote not in _plain(source):
+        return "the quote is not in the cited passage"
+    lowered = sentence.text.casefold()
+    if any(word in lowered for word in REASSURANCE):
+        return "says the combination is safe"
+    # Medicines of the alert, and any the sources themselves name (such as the
+    # paracetamol a rule recommends instead), may be mentioned.
+    everything = _plain(" ".join(sources))
+    allowed = {alert.proposed, alert.other} | {
+        ingredient
+        for ingredient in set(names.values())
+        if ingredient in everything or US_NAMES.get(ingredient, "~") in everything
+    }
+    for name, ingredient in names.items():
+        if ingredient not in allowed and occurs_in(name, sentence.text):
+            return f"names another medicine ({name})"
+    numbers_known = set(_NUMBER.findall(" ".join(sources)))
+    for number in _NUMBER.findall(sentence.text):
+        if number not in numbers_known:
+            return f"the number {number} is not in the sources"
+    if similarity is not None and similarity(sentence.text, sentence.quote) < MIN_SIMILARITY:
+        return "the sentence does not say what the quote says"
+    return None
+
+
+def explain(
+    alert: AlertFacts,
+    passages: list[Passage],
+    chat: Chat,
+    *,
+    model: str = "",
+    names: dict[str, str] | None = None,
+    similarity: Similarity | None = None,
+    retries: int = 1,
+) -> Explanation:
+    """Explain one alert from its evidence; the rule text whenever that is not possible."""
+    started = time.perf_counter()
+    usable = evidence(alert, passages)
+    if not usable:
+        return fallback(alert, "No label passage supports this alert", model=model)
+    prompt = build_prompt(alert, usable)
+    sentences = None
+    for _ in range(1 + retries):
+        try:
+            answer = chat(SYSTEM, prompt, SCHEMA)
+        except ModelUnavailable as error:
+            return fallback(alert, str(error), model=model, unavailable=True)
+        sentences = parse(answer)
+        if sentences is not None:
+            break
+    seconds = time.perf_counter() - started
+    if sentences is None:
+        return fallback(
+            alert,
+            "The model answer did not match the schema",
+            model=model,
+            seconds=seconds,
+            evidence=usable,
+        )
+
+    for sentence in sentences:
+        sentence.problem = problem_of(sentence, alert, usable, names or {}, similarity)
+    kept = [s for s in sentences if s.problem is None]
+    if not any(s.passage >= 1 for s in kept):
+        return fallback(
+            alert,
+            "No sentence of the model is supported by a label passage",
+            sentences=sentences,
+            model=model,
+            seconds=seconds,
+            evidence=usable,
+        )
+    cited = [usable[n - 1] for n in sorted({s.passage for s in kept if s.passage >= 1})]
+    return Explanation(
+        text=" ".join(_end(s.text) for s in kept),
+        mode="generated",
+        cited=cited,
+        sentences=sentences,
+        model=model,
+        seconds=seconds,
+        evidence=usable,
+    )
+
+
+def _end(text: str) -> str:
+    return text if text.endswith((".", "!", "?")) else text + "."
+
+
+# ------------------------------------------------------------- embeddings
+
+Embed = Callable[[list[str]], list[list[float]]]
+
+
+def ollama_embed(url: str, model: str, timeout: float = 60.0) -> Embed:
+    def embed(texts: list[str]) -> list[list[float]]:
+        try:
+            response = httpx.post(
+                f"{url}/api/embed",
+                json={"model": model, "input": texts, "keep_alive": "30m"},
+                timeout=timeout,
+            )
+        except httpx.HTTPError as error:
+            raise ModelUnavailable(f"The embedding model is not reachable: {error}") from error
+        if response.status_code != 200:
+            raise ModelUnavailable(f"The embedding model answered {response.status_code}")
+        return response.json()["embeddings"]
+
+    return embed
+
+
+def cosine(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
+    norm = (sum(x * x for x in a) ** 0.5) * (sum(y * y for y in b) ** 0.5)
+    return dot / norm if norm else 0.0
+
+
+def similarity_from(embed: Embed) -> Similarity:
+    def similarity(a: str, b: str) -> float:
+        first, second = embed([a, b])
+        return cosine(first, second)
+
+    return similarity
+
+
+def query_text(alert: AlertFacts) -> str:
+    """What the passages are searched with."""
+    return f"{alert.proposed} {alert.conflicting}: {alert.mechanism}"

@@ -18,6 +18,7 @@ from app.engine.engine import run_checks
 from app.engine.types import Finding, Proposal
 from app.models import (
     Alert,
+    AlertExplanation,
     Decision,
     DecisionAction,
     Doctor,
@@ -77,6 +78,9 @@ class AlertOut(BaseModel):
     # FR-27: informational findings start collapsed, critical ones never hide.
     collapsed_by_default: bool
     decision: DecisionOut | None
+    # The stored explanation (FR-32), if one was made: POST /alerts/{id}/explanation.
+    explanation: str | None = None
+    explanation_mode: str | None = None
 
 
 class PrescriptionOut(BaseModel):
@@ -118,6 +122,12 @@ def _prescription_out(session: Session, prescription: Prescription) -> Prescript
             select(Decision).where(Decision.alert_id.in_([a.id for a in alerts]))
         )
     }
+    explanations = {
+        row.alert_id: row
+        for row in session.scalars(
+            select(AlertExplanation).where(AlertExplanation.alert_id.in_([a.id for a in alerts]))
+        )
+    }
     items = [
         AlertOut(
             id=alert.id,
@@ -134,6 +144,8 @@ def _prescription_out(session: Session, prescription: Prescription) -> Prescript
             rule_code=alert.rule_code,
             collapsed_by_default=alert.severity == Severity.INFORMATIONAL,
             decision=_decision_out(decisions[alert.id]) if alert.id in decisions else None,
+            explanation=explanations[alert.id].text if alert.id in explanations else None,
+            explanation_mode=explanations[alert.id].mode if alert.id in explanations else None,
         )
         for alert in alerts
     ]

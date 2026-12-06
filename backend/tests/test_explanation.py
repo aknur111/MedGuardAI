@@ -1,0 +1,377 @@
+"""MED-33: explanations of alerts from label passages, with fake models."""
+
+import json
+from datetime import date
+
+import pytest
+from sqlalchemy import func, select
+
+from app import explanation as xp
+from app.extraction import ModelUnavailable
+
+WARFARIN_IBUPROFEN = xp.AlertFacts(
+    kind="interaction",
+    level="critical",
+    proposed="ibuprofen",
+    conflicting="warfarin",
+    other="warfarin",
+    mechanism="An NSAID damages the stomach lining and impairs platelets, so bleeding risk "
+    "rises sharply.",
+    recommendation="Replace the NSAID, for example with paracetamol; if unavoidable, add "
+    "stomach protection and monitor.",
+)
+
+LABEL = xp.Passage(
+    id=7,
+    ingredient="warfarin",
+    section="drug_interactions",
+    text="Coadministration of warfarin with NSAIDs such as ibuprofen increases the risk of "
+    "serious bleeding. Monitor INR closely. Bleeding risk is 2 to 3 times higher.",
+    distance=0.30,
+)
+
+NAMES = {
+    "warfarin": "warfarin",
+    "варфарин": "warfarin",
+    "ibuprofen": "ibuprofen",
+    "ибупрофен": "ibuprofen",
+    "нурофен": "ibuprofen",
+    "paracetamol": "paracetamol",
+    "парацетамол": "paracetamol",
+    "omeprazole": "omeprazole",
+    "омепразол": "omeprazole",
+}
+
+QUOTE = "increases the risk of serious bleeding"
+
+
+def sentence(text, passage=1, quote=QUOTE):
+    return {"text": text, "passage": passage, "quote": quote}
+
+
+def answering(*answers):
+    calls = []
+
+    def chat(system, prompt, schema):
+        calls.append(prompt)
+        answer = answers[min(len(calls), len(answers)) - 1]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer if isinstance(answer, str) else json.dumps(answer, ensure_ascii=False)
+
+    chat.calls = calls
+    return chat
+
+
+def explain(chat, passages=(LABEL,), similarity=None, alert=WARFARIN_IBUPROFEN):
+    return xp.explain(alert, list(passages), chat, model="fake", names=NAMES, similarity=similarity)
+
+
+def test_a_supported_answer_is_shown_and_cites_its_passage():
+    chat = answering(
+        {
+            "sentences": [
+                sentence("Ибупрофен вместе с варфарином повышает риск серьёзного кровотечения"),
+                sentence(
+                    "Лучше заменить НПВС на парацетамол.",
+                    passage=0,
+                    quote="Replace the NSAID, for example with paracetamol",
+                ),
+            ]
+        }
+    )
+
+    result = explain(chat)
+
+    assert result.mode == "generated" and result.reason is None
+    assert result.text == (
+        "Ибупрофен вместе с варфарином повышает риск серьёзного кровотечения. "
+        "Лучше заменить НПВС на парацетамол."
+    )
+    assert result.cited == [LABEL]
+    assert "Фрагмент 1 (инструкция warfarin" in chat.calls[0]
+    assert "Фрагмент 0 (текст правила)" in chat.calls[0]
+
+
+@pytest.mark.parametrize(
+    ("bad", "problem"),
+    [
+        (sentence("Риск кровотечения высок.", quote="raises the risk of fatal bleeding"), "quote"),
+        (sentence("Омепразол снижает риск кровотечения."), "another medicine"),
+        (sentence("Риск кровотечения выше в 5 раз."), "number 5"),
+        (sentence("Сочетание безопасно при контроле МНО."), "safe"),
+        (sentence("Риск кровотечения повышается.", passage=4), "not given"),
+        (sentence("Риск кровотечения повышается.", quote="risk"), "quote"),
+    ],
+)
+def test_an_unsupported_sentence_is_dropped(bad, problem):
+    good = sentence("Сочетание с варфарином повышает риск серьёзного кровотечения.")
+
+    result = explain(answering({"sentences": [good, bad]}))
+
+    assert result.mode == "generated"
+    assert result.text == good["text"]
+    assert problem in result.sentences[1].problem
+    assert result.sentences[0].problem is None
+
+
+def test_numbers_from_the_passage_are_allowed():
+    text = "Риск кровотечения выше в 2 to 3 раза."
+    result = explain(
+        answering({"sentences": [sentence(text, quote="Bleeding risk is 2 to 3 times higher")]})
+    )
+
+    assert result.mode == "generated"
+
+
+def test_a_sentence_far_from_its_quote_is_dropped():
+    result = explain(
+        answering({"sentences": [sentence("Пациенту нужно больше гулять.")]}),
+        similarity=lambda a, b: 0.1,
+    )
+
+    assert result.mode == "fallback"
+    assert "does not say what the quote says" in result.sentences[0].problem
+
+
+def test_the_alert_itself_is_never_part_of_what_the_model_returns():
+    """NFR-03: the model output has no level or alert fields, and the facts are frozen."""
+    assert set(xp.SCHEMA["properties"]) == {"sentences"}
+    with pytest.raises(AttributeError):
+        WARFARIN_IBUPROFEN.level = "informational"
+
+
+# ---------------------------------------------------------------- no evidence: fallback
+
+FAR = xp.Passage(text=LABEL.text, ingredient="warfarin", distance=0.9)
+OFF_TOPIC = xp.Passage(
+    text="Warfarin may cause skin necrosis. Discontinue if necrosis occurs.",
+    ingredient="warfarin",
+    distance=0.2,
+)
+ONLY_RULE = {
+    "sentences": [
+        sentence("Повышается риск кровотечения.", passage=0, quote="so bleeding risk rises sharply")
+    ]
+}
+
+
+@pytest.mark.parametrize(
+    ("passages", "chat", "reason"),
+    [
+        ([], answering(ONLY_RULE), "No label passage"),
+        ([FAR], answering(ONLY_RULE), "No label passage"),
+        ([OFF_TOPIC], answering(ONLY_RULE), "No label passage"),
+        ([LABEL], answering(ModelUnavailable("down")), "down"),
+        ([LABEL], answering("not json", {"sentences": []}), "did not match"),
+        ([LABEL], answering(ONLY_RULE), "No sentence of the model is supported"),
+        (
+            [LABEL],
+            answering({"sentences": [sentence("Всё хорошо.", quote="nothing like this")]}),
+            "No sentence of the model is supported",
+        ),
+    ],
+    ids=[
+        "no passages",
+        "passage too far",
+        "passage does not name the other medicine",
+        "model down",
+        "invalid answer twice",
+        "only the rule text cited",
+        "nothing supported",
+    ],
+)
+def test_without_evidence_the_rule_text_is_shown(passages, chat, reason):
+    result = explain(chat, passages)
+
+    assert result.mode == "fallback"
+    assert result.text == WARFARIN_IBUPROFEN.rule_text
+    assert reason in result.reason
+    assert result.cited == []
+
+
+def test_without_passages_the_model_is_not_even_asked():
+    chat = answering(ONLY_RULE)
+
+    explain(chat, [])
+
+    assert chat.calls == []
+
+
+def test_an_invalid_answer_is_retried_once():
+    chat = answering("{", {"sentences": [sentence("Риск серьёзного кровотечения растёт.")]})
+
+    result = explain(chat)
+
+    assert result.mode == "generated" and len(chat.calls) == 2
+
+
+def test_passages_of_either_label_count_when_they_name_the_other_medicine():
+    of_ibuprofen = xp.Passage(
+        text="NSAIDs may enhance the effect of anticoagulants such as warfarin.",
+        ingredient="ibuprofen",
+        distance=0.3,
+    )
+    of_ibuprofen_unrelated = xp.Passage(
+        text="Ibuprofen may cause stomach bleeding in older adults.",
+        ingredient="ibuprofen",
+        distance=0.3,
+    )
+
+    kept = xp.evidence(WARFARIN_IBUPROFEN, [of_ibuprofen, of_ibuprofen_unrelated, LABEL])
+
+    assert kept == [of_ibuprofen, LABEL]
+
+
+def test_cosine():
+    assert xp.cosine([1, 0], [1, 0]) == 1
+    assert xp.cosine([1, 0], [0, 1]) == 0
+
+
+# ---------------------------------------------------------------- through the API
+
+VECTOR = [1.0] + [0.0] * 1023
+
+
+class FakeModels:
+    def __init__(self, answer):
+        self.answer = answer
+        self.chats = 0
+
+    def models(self):
+        from app.api.explanations import Models
+
+        def chat(system, prompt, schema):
+            self.chats += 1
+            return json.dumps(self.answer, ensure_ascii=False)
+
+        return Models(chat=chat, embed=lambda texts: [VECTOR for _ in texts], name="fake")
+
+
+def with_models(world, fake):
+    from app.api.explanations import get_models
+
+    world.client.app.dependency_overrides[get_models] = fake.models
+
+
+def add_label(world, ingredient, text):
+    from app.models import LabelChunk
+
+    with world.session() as session:
+        chunk = LabelChunk(
+            drug_id=world.drug_ids[ingredient],
+            section="drug_interactions",
+            content=text,
+            source="openFDA drug label",
+            source_version="set-1 v1",
+            source_date=date(2026, 1, 1),
+            source_url="https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=set-1",
+            embedding=VECTOR,
+        )
+        session.add(chunk)
+        session.commit()
+        return chunk.id
+
+
+def critical_alert(world):
+    world.add_entry("a", "medication", "Варфарин", "warfarin")
+    created = world.propose("doctor_a", "a", "ibuprofen", 400, 3).json()
+    alert = next(a for a in created["alerts"] if a["level"] == "critical")
+    return created, alert
+
+
+def test_the_api_stores_a_checked_explanation_once(world):
+    from app.models import Alert, AlertExplanation, AuditEvent
+
+    chunk_id = add_label(world, "warfarin", LABEL.text)
+    created, alert = critical_alert(world)
+    fake = FakeModels({"sentences": [sentence("Риск серьёзного кровотечения возрастает.")]})
+    with_models(world, fake)
+    doctor = world.headers("doctor_a")
+    with world.session() as session:
+        before = [
+            (a.id, a.severity, a.rule_code, a.mechanism, a.recommendation)
+            for a in session.scalars(select(Alert).order_by(Alert.id))
+        ]
+
+    first = world.client.post(f"/alerts/{alert['id']}/explanation", headers=doctor)
+    again = world.client.post(f"/alerts/{alert['id']}/explanation", headers=doctor)
+
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["mode"] == "generated" and body["stored"] is True
+    assert body["text"] == "Риск серьёзного кровотечения возрастает."
+    assert [p["id"] for p in body["passages"]] == [chunk_id]
+    assert body["passages"][0]["url"].startswith("https://dailymed")
+    assert again.json() == body and fake.chats == 1
+    shown = world.client.get(f"/prescriptions/{created['id']}", headers=doctor).json()
+    shown_alert = next(a for a in shown["alerts"] if a["id"] == alert["id"])
+    assert shown_alert["explanation"] == body["text"]
+    assert shown_alert["explanation_mode"] == "generated"
+    with world.session() as session:
+        after = [
+            (a.id, a.severity, a.rule_code, a.mechanism, a.recommendation)
+            for a in session.scalars(select(Alert).order_by(Alert.id))
+        ]
+        stored = session.scalar(select(AlertExplanation))
+        events = session.scalar(select(func.count()).where(AuditEvent.action == "explain_alert"))
+    assert after == before  # NFR-03: the alert is untouched
+    assert stored.sentences[0]["passage_id"] == chunk_id
+    assert events == 1
+
+
+def test_without_a_model_the_rule_text_is_returned_and_not_stored(world):
+    from app.models import AlertExplanation
+
+    add_label(world, "warfarin", LABEL.text)
+    _, alert = critical_alert(world)
+
+    response = world.client.post(
+        f"/alerts/{alert['id']}/explanation", headers=world.headers("doctor_a")
+    )
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["mode"] == "fallback" and body["stored"] is False
+    assert body["text"] == f"{alert['mechanism']} {alert['recommendation']}"
+    with world.session() as session:
+        assert session.scalar(select(func.count()).select_from(AlertExplanation)) == 0
+
+
+def test_without_label_passages_the_fallback_is_stored(world):
+    _, alert = critical_alert(world)
+    fake = FakeModels({"sentences": [sentence("Риск серьёзного кровотечения возрастает.")]})
+    with_models(world, fake)
+
+    body = world.client.post(
+        f"/alerts/{alert['id']}/explanation", headers=world.headers("doctor_a")
+    ).json()
+
+    assert body["mode"] == "fallback" and body["stored"] is True
+    assert "No label passage" in body["reason"] and fake.chats == 0
+
+
+def test_the_alerts_are_the_same_with_and_without_the_model(world):
+    """NFR-03: the safety check never depends on the language model."""
+    world.add_entry("a", "medication", "Варфарин", "warfarin")
+    without = world.propose("doctor_a", "a", "ibuprofen", 400, 3).json()
+    with_models(world, FakeModels({"sentences": []}))
+    with_ = world.propose("doctor_a", "a", "ibuprofen", 400, 3).json()
+
+    def alert_set(prescription):
+        return sorted(
+            (a["rule_code"], a["level"], a["conflicting"]) for a in prescription["alerts"]
+        )
+
+    assert alert_set(without) == alert_set(with_)
+    assert without["summary"] == with_["summary"]
+
+
+def test_another_clinic_cannot_ask_for_an_explanation(world):
+    _, alert = critical_alert(world)
+
+    response = world.client.post(
+        f"/alerts/{alert['id']}/explanation", headers=world.headers("doctor_b")
+    )
+
+    assert response.status_code == 403
