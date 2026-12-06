@@ -1,0 +1,173 @@
+"""Build the knowledge base from DDInter 2.0 and openFDA labels (MED-29).
+
+Run from the repository root after the migrations, the synthetic data generator (which
+creates the drugs) and with Ollama running for the embeddings:
+
+    set -a; . ./.env; set +a
+    backend/.venv/bin/python data/load_knowledge.py
+
+Steps, each can be switched off:
+1. bring the curated starter rules and dose ranges up to date (`--no-curated`);
+2. download the DDInter 2.0 files and load the rated interactions between our substances
+   (`--no-ddinter`; `--ddinter-dir` reads files downloaded earlier);
+3. download the newest openFDA label of every substance, cut it into passages and
+   embed them with bge-m3 (`--no-labels`; `--no-embed` stores passages without vectors).
+
+Nothing is downloaded at run time of the application: only this script reaches the
+internet, and only public reference data, never patient data (NFR-08).
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+from app import knowledge as kb
+from app import models as m
+
+DDINTER_URL = "https://ddinter2.scbdd.com/static/media/download/ddinter_downloads_code_{}.csv"
+# ATC groups of the DDInter download page.
+DDINTER_CODES = ["A", "B", "C", "D", "G", "H", "J", "L", "M", "N", "P", "R", "S", "V"]
+OPENFDA_URL = "https://api.fda.gov/drug/label.json"
+
+
+def download_ddinter(client: httpx.Client, folder: Path | None) -> list[kb.Pair]:
+    pairs: list[kb.Pair] = []
+    for code in DDINTER_CODES:
+        if folder is not None:
+            text = (folder / f"ddinter_downloads_code_{code}.csv").read_text(encoding="utf-8")
+        else:
+            response = client.get(DDINTER_URL.format(code))
+            response.raise_for_status()
+            text = response.text
+        pairs += kb.read_ddinter(io.StringIO(text))
+    return pairs
+
+
+def single_ingredient(label: dict, name: str) -> bool:
+    """True for a label of the plain substance, not a combination product."""
+    generic = " ".join(label.get("openfda", {}).get("generic_name", [])).lower()
+    return name in generic and " and " not in generic and "," not in generic
+
+
+def newest_label(client: httpx.Client, ingredient: str) -> dict | None:
+    """The newest prescription label of the substance alone that has interaction text."""
+    name = kb.US_NAMES.get(ingredient, ingredient)
+    query = (
+        f'openfda.generic_name:"{name}" AND openfda.product_type:"HUMAN PRESCRIPTION DRUG" '
+        "AND _exists_:drug_interactions"
+    )
+    response = client.get(OPENFDA_URL, params={"search": query, "limit": 50})
+    if response.status_code == 404:  # openFDA answers 404 when nothing matches
+        return None
+    response.raise_for_status()
+    results = [r for r in response.json().get("results", []) if single_ingredient(r, name)]
+    return max(results, key=lambda r: r.get("effective_time", ""), default=None)
+
+
+def ollama_embedder(url: str, model: str):
+    def embed(texts: list[str]) -> list[list[float]]:
+        vectors: list[list[float]] = []
+        with httpx.Client(base_url=url, timeout=300) as client:
+            for start in range(0, len(texts), 32):
+                response = client.post(
+                    "/api/embed", json={"model": model, "input": texts[start : start + 32]}
+                )
+                response.raise_for_status()
+                vectors += response.json()["embeddings"]
+        return vectors
+
+    return embed
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--no-curated", action="store_true")
+    parser.add_argument("--no-ddinter", action="store_true")
+    parser.add_argument("--ddinter-dir", type=Path, help="Use downloaded DDInter CSV files")
+    parser.add_argument("--include-unknown", action="store_true",
+                        help="Also load pairs whose DDInter level is Unknown (informational)")
+    parser.add_argument("--no-labels", action="store_true")
+    parser.add_argument("--no-embed", action="store_true")
+    parser.add_argument("--report", type=Path, default=Path("docs/knowledge-base-load.json"))
+    args = parser.parse_args(argv)
+
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        parser.error("DATABASE_URL must be set")
+    ollama = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
+    embed_model = os.environ.get("EMBED_MODEL", "bge-m3")
+    today = datetime.now(UTC).date()
+    summary: dict = {"loaded_at": today.isoformat()}
+
+    engine = create_engine(url)
+    with Session(engine) as session, httpx.Client(timeout=60, follow_redirects=True) as http:
+        ingredients = list(session.scalars(select(m.Drug.ingredient).order_by(m.Drug.ingredient)))
+        if not ingredients:
+            parser.error("No drugs in the database. Run data/generate_synthetic.py first.")
+
+        if not args.no_curated:
+            kb.sync_curated(session)
+            summary["curated"] = "synchronised"
+            print("Curated rules and dose ranges synchronised.")
+
+        if not args.no_ddinter:
+            pairs = download_ddinter(http, args.ddinter_dir)
+            version = f"download {today.isoformat()}" if args.ddinter_dir is None else "local files"
+            report = kb.load_ddinter(
+                session, pairs, version=version, released=today,
+                include_unknown=args.include_unknown,
+            )
+            summary["ddinter"] = {
+                "rows_read": len(pairs),
+                "added": report.added,
+                "updated": report.updated,
+                "switched_off": report.deactivated,
+                "by_level": report.by_level,
+                "curated_switched_off": report.curated_switched_off,
+            }
+            print(f"DDInter: {summary['ddinter']}")
+
+        if not args.no_labels:
+            sections: list[kb.LabelSection] = []
+            missing = []
+            for ingredient in ingredients:
+                label = newest_label(http, ingredient)
+                time.sleep(0.3)  # stay well below the openFDA rate limit
+                if label is None:
+                    missing.append(ingredient)
+                    continue
+                sections += kb.label_sections(ingredient, label)
+            embed = None if args.no_embed else ollama_embedder(ollama, embed_model)
+            counts = kb.load_labels(session, sections, embed=embed)
+            summary["labels"] = {
+                "passages": counts,
+                "without_label": missing,
+                "embedded": embed is not None,
+            }
+            print(f"Labels: {sum(counts.values())} passages for {len(counts)} substances; "
+                  f"no label for {missing or 'none'}")
+
+        session.commit()
+
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.report.write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str) + "\n")
+    print(f"Written {args.report}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
