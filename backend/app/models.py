@@ -253,6 +253,37 @@ class VisitVersion(Base):
     __table_args__ = (UniqueConstraint("visit_id", "version", name="uq_visit_versions_number"),)
 
 
+class EntitySuggestion(Base):
+    """What the language model proposed for a visit note, and what the doctor did with it.
+
+    Kept so that accepted, edited and rejected suggestions can be counted (Section 9,
+    MED-34); the history itself only receives what the doctor confirmed (FR-18).
+    """
+
+    __tablename__ = "entity_suggestions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    visit_id: Mapped[int] = mapped_column(ForeignKey("visits.id"), index=True)
+    visit_version: Mapped[int]
+    model: Mapped[str] = mapped_column(String(100))
+    kind: Mapped[str] = mapped_column(String(20))
+    text: Mapped[str] = mapped_column(String(300))
+    dose: Mapped[str | None] = mapped_column(String(100))
+    frequency: Mapped[str | None] = mapped_column(String(100))
+    drug_id: Mapped[int | None] = mapped_column(ForeignKey("drugs.id"))
+    code: Mapped[str | None] = mapped_column(String(16))
+    # pending until the doctor answers; then confirm, edit or reject.
+    decision: Mapped[str] = mapped_column(String(10), default="pending", server_default="pending")
+    history_entry_id: Mapped[int | None] = mapped_column(ForeignKey("history_entries.id"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint(
+            "decision in ('pending', 'confirm', 'edit', 'reject')", name="decision_value"
+        ),
+    )
+
+
 class Drug(Base):
     __tablename__ = "drugs"
 

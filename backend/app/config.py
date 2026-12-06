@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     session_minutes: int = 30
     max_failed_logins: int = 5
     lock_minutes: int = 15
+    # Local language model (MED-28). The API keeps working without it (FR-18 fallback).
+    ollama_url: str = "http://127.0.0.1:11434"
+    llm_model: str = "qwen3.5:4b"
+    llm_timeout_seconds: float = 120.0
 
 
 @lru_cache
