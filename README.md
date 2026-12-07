@@ -187,7 +187,7 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 | `POST /patients/{id}/profile` | 401 | own | 403 | 403 |
 | `GET /patients/{id}/history` | 401 | own | own clinic | 403 |
 | `POST /patients/{id}/history`, `POST /history/{id}`, `POST /history/{id}/withdraw` | 401 | own | 403 | 403 |
-| `POST /history/{id}/review` | 401 | 403 | own clinic | 403 |
+| `POST /history/{id}/review`, `POST /history/{id}/stop` | 401 | 403 | own clinic | 403 |
 | `GET /icd10` | 401 | yes | yes | 403 |
 | `GET /slots/free` | 401 | yes | yes | 403 |
 | `POST /slots`, `POST /slots/{id}`, `POST /slots/{id}/remove` | 401 | 403 | own slots | 403 |
@@ -256,9 +256,9 @@ The minimum interval is half of an even spacing, or 4 hours for paracetamol, ibu
 
 `POST /auth/register` creates a patient account together with the profile (login, password of at least 8 characters, name, date of birth, sex, phone) and signs the person in (FR-04). A login or a phone number that is already in use gets 409; phone numbers are compared by their digits. `POST /patients/{id}/profile` changes the own profile.
 
-`POST /patients/{id}/history` adds a past illness, condition, allergy (reaction in `details`), medicine or remark, labelled patient-reported with the date (FR-05). `POST /history/{id}` replaces an own entry and `POST /history/{id}/withdraw` removes it; nothing is deleted. A doctor of the clinic answers with `POST /history/{id}/review`: `confirm` changes the label to doctor-confirmed, `correct` replaces the entry with the doctor's values, `reject` keeps it in the log only (FR-07). Only active entries reach the safety check, and a patient-reported entry counts before it is reviewed. Conditions carry ICD-10 codes; `GET /icd10?query=` finds them by code or Russian name (FR-08, a subset of the classification).
+`POST /patients/{id}/history` adds a past illness, condition, allergy (reaction in `details`), medicine or remark, labelled patient-reported with the date (FR-05). `POST /history/{id}` replaces an own entry and `POST /history/{id}/withdraw` removes it; nothing is deleted. A doctor of the clinic answers with `POST /history/{id}/review`: `confirm` changes the label to doctor-confirmed, `correct` replaces the entry with the doctor's values, `reject` keeps it in the log only (FR-07). Only active entries reach the safety check, and a patient-reported entry counts before it is reviewed. `POST /history/{id}/stop` lets a doctor record that a medicine of any source is no longer taken. Conditions carry ICD-10 codes; `GET /icd10?query=` finds them by code or Russian name (FR-08, a subset of the classification).
 
-A newly registered patient has no clinic, so doctors see the record only after a booking. Registration has no confirmation of the phone number and no rate limit.
+A newly registered patient has no clinic, so doctors see the record only after a booking. Registration has no confirmation of the phone number and no rate limit, and its 409 answer shows that a login or phone is in use.
 
 ### Slots, booking and questionnaire
 
