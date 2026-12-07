@@ -176,7 +176,7 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 
 ### Sign-in and access rules
 
-`POST /auth/login` returns a token to send as `Authorization: Bearer <token>`. Every authenticated reply carries a fresh token in the `X-Session-Token` header, which the client keeps, so a session ends after 30 minutes without requests. `POST /auth/logout` revokes the tokens of the account. Five failed sign-ins lock an account for 15 minutes. Passwords are stored as Argon2id hashes.
+`POST /auth/login` returns a token to send as `Authorization: Bearer <token>`. Every authenticated reply carries a fresh token in the `X-Session-Token` header, which the client keeps, so a session ends after 30 minutes without requests. `POST /auth/logout` revokes the tokens of the account, which ends its sessions on all devices. Five failed sign-ins lock an account for 15 minutes. Passwords are stored as Argon2id hashes. The API does not start if `JWT_SECRET` is shorter than 32 characters. A web frontend on `http://localhost:3000` may call the API from the browser and read `X-Session-Token`; other origins go into `CORS_ORIGINS`.
 
 | Endpoint | No session | Patient | Doctor | Administrator |
 |---|---|---|---|---|

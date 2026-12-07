@@ -28,8 +28,16 @@ def verify_password(password_hash: str, password: str) -> bool:
 def _secret() -> str:
     secret = get_settings().jwt_secret
     if len(secret) < 32:
-        raise RuntimeError("JWT_SECRET must be set to at least 32 characters")
+        raise RuntimeError(
+            "JWT_SECRET must be set to at least 32 characters, for example from: "
+            "openssl rand -hex 32"
+        )
     return secret
+
+
+def check_secret() -> None:
+    """Called at startup, so that a weak secret stops the API instead of breaking sign-in."""
+    _secret()
 
 
 def create_token(user_id: int, version: int) -> str:

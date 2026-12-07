@@ -1,4 +1,7 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
     admin,
@@ -14,11 +17,29 @@ from app.api import (
     slots,
     visits,
 )
+from app.api.deps import SESSION_HEADER
 from app.config import get_settings
+from app.security import check_secret
+
+
+@asynccontextmanager
+async def _startup(app: FastAPI):
+    check_secret()
+    yield
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title=get_settings().app_name, version="0.1.0")
+    settings = get_settings()
+    app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=_startup)
+    # Sessions travel in the Authorization header, so no cookies are allowed across origins.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type"],
+        # Without this the frontend could not read the refreshed token or a file name.
+        expose_headers=[SESSION_HEADER, "Content-Disposition"],
+    )
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(patients.router)
