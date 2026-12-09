@@ -310,6 +310,62 @@ def test_a_suggestion_of_another_visit_cannot_be_answered(world, visit):
     assert response.status_code == 422
 
 
+def test_a_suggestion_of_an_earlier_note_version_cannot_be_confirmed(world, visit):
+    use_model(world, answering({"entities": [entity("medication", "нурофен")]}))
+    old = extract(world, visit["id"]).json()["suggestions"][0]
+    edited = world.client.post(
+        f"/visits/{visit['id']}/versions",
+        headers=world.headers("doctor_a"),
+        json={"note": "Нурофен отменён. Жалоб нет."},
+    )
+    assert edited.status_code == 201
+
+    def answer(suggestion):
+        return world.client.post(
+            f"/visits/{visit['id']}/entities",
+            headers=world.headers("doctor_a"),
+            json={
+                "entities": [
+                    {
+                        "verdict": "confirm",
+                        "kind": "medication",
+                        "title": "Ибупрофен",
+                        "drug_id": world.drug_ids["ibuprofen"],
+                        "suggestion_id": suggestion["id"],
+                    }
+                ]
+            },
+        )
+
+    response = answer(old)
+    assert response.status_code == 409
+    history = world.client.get(
+        f"/patients/{world.patient_ids['a']}/history", headers=world.headers("doctor_a")
+    ).json()
+    assert not any(item["title"] == "Ибупрофен" for item in history)
+
+    # A fresh extraction of the current text can be answered.
+    use_model(world, answering({"entities": [entity("observation", "Жалоб нет")]}))
+    extraction = extract(world, visit["id"]).json()
+    assert extraction["visit_version"] == 2
+    fresh = extraction["suggestions"][0]
+    response = world.client.post(
+        f"/visits/{visit['id']}/entities",
+        headers=world.headers("doctor_a"),
+        json={
+            "entities": [
+                {
+                    "verdict": "confirm",
+                    "kind": "note",
+                    "title": "Жалоб нет",
+                    "suggestion_id": fresh["id"],
+                }
+            ]
+        },
+    )
+    assert response.status_code == 201
+
+
 def test_without_the_model_the_doctor_gets_no_suggestions_and_can_go_on(world, visit):
     from app import models as m
 
