@@ -105,8 +105,9 @@ def measure_model(model: str, url: str, runs: int, log, transport=None) -> Model
     client = OllamaModel(model=model, url=url, transport=transport)
     result = ModelResult(model=model)
     try:
-        # Unload first so that the first call shows the real cold start.
-        client._post("/api/generate", {"model": model, "keep_alive": 0})
+        # Unload first so that the first call shows the real cold start. Without
+        # "stream": false Ollama may answer in lines of JSON, which _post cannot read.
+        client._post("/api/generate", {"model": model, "keep_alive": 0, "stream": False})
         first = client.chat("Ответь одним словом: готов?", max_tokens=8)
         result.cold_start_s = first.wall_seconds
         result.memory_gb = loaded_memory_gb(client, model)
