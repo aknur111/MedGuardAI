@@ -498,3 +498,77 @@ def test_a_rule_that_only_rates_the_pair_is_not_offered_as_a_source():
     assert "Фрагмент 0" not in chat.calls[0]
     assert "general rating" in result.sentences[0].problem
     assert result.text == "Риск серьёзного кровотечения растёт."
+
+
+OMEPRAZOLE_CLARITHROMYCIN = xp.AlertFacts(
+    kind="interaction",
+    level="review",
+    proposed="clarithromycin",
+    conflicting="omeprazole",
+    other="omeprazole",
+    mechanism="DDInter 2.0 rates this combination as a moderate interaction.",
+    recommendation="Use with caution.",
+    generic_rule=True,
+)
+CLARITHROMYCIN_LABEL = xp.Passage(
+    text="Refer to the Contraindications section of the prescribing information for "
+    "clarithromycin and amoxicillin, when administered in combination with omeprazole. "
+    "Omeprazole may increase clarithromycin plasma concentrations.",
+    ingredient="clarithromycin",
+    section="contraindications",
+    distance=0.3,
+)
+
+
+def test_a_pointer_to_contraindications_does_not_support_avoiding_the_pair():
+    """Evaluation run 3, alert 98: both sentences passed the quote and similarity checks."""
+    pointer = "Refer to the Contraindications section of the prescribing information for "
+    names = {**NAMES, "кларитромицин": "clarithromycin", "clarithromycin": "clarithromycin"}
+    answer = {
+        "sentences": [
+            sentence(
+                "Сочетание омепразола и кларитромицина опасно, так как инструкция прямо "
+                "указывает на необходимость избегать их одновременного применения.",
+                quote=pointer + "clarithromycin and amoxicillin, when administered in "
+                "combination with omeprazole",
+            ),
+            sentence(
+                "Врачу следует избегать назначения омепразола вместе с кларитромицином "
+                "согласно разделу противопоказаний.",
+                quote=pointer + "clarithromycin and amoxicillin",
+            ),
+            sentence(
+                "Омепразол может повышать концентрацию кларитромицина в плазме.",
+                quote="Omeprazole may increase clarithromycin plasma concentrations.",
+            ),
+        ]
+    }
+
+    result = xp.explain(
+        OMEPRAZOLE_CLARITHROMYCIN, [CLARITHROMYCIN_LABEL], answering(answer), names=names
+    )
+
+    assert "tells to avoid" in result.sentences[0].problem
+    assert "tells to avoid" in result.sentences[1].problem
+    assert result.sentences[2].problem is None
+    assert result.text == "Омепразол может повышать концентрацию кларитромицина в плазме."
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "Avoid concurrent use of warfarin with NSAIDs such as ibuprofen",
+        "warfarin with NSAIDs such as ibuprofen is contraindicated",
+        "warfarin should not be given with NSAIDs such as ibuprofen",
+    ],
+)
+def test_avoiding_the_pair_is_allowed_when_the_quote_says_so(quote):
+    passage = xp.Passage(
+        text=f"{quote}. Monitor INR.", ingredient="warfarin", section="drug_interactions"
+    )
+    text = "Следует избегать одновременного применения варфарина и ибупрофена."
+
+    result = explain(answering({"sentences": [sentence(text, quote=quote)]}), [passage])
+
+    assert result.sentences[0].problem is None
+    assert result.text == text
