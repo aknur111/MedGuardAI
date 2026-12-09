@@ -73,6 +73,28 @@ GROUP_WORDS: dict[str, tuple[str, ...]] = {
 # A sentence that says the combination is fine contradicts the alert (NFR-03).
 REASSURANCE = ("безопасн", "не опасн", "без риска", "не представляет", "можно спокойно")
 
+# A sentence that tells the doctor to avoid the combination is a clinical instruction. The
+# quote it relies on must itself give that instruction: a pointer such as "Refer to the
+# Contraindications section" is not one (alert 98, omeprazole + clarithromycin, which are
+# prescribed together against H. pylori).
+DIRECTIVE_CLAIM = (
+    "избег",
+    "противопоказ",
+    "не назнач",
+    "не применя",
+    "не сочета",
+    "не следует",
+    "не рекоменд",
+    "нельзя",
+    "запрещ",
+    "недопуст",
+)
+DIRECTIVE_SOURCE = re.compile(
+    r"\bavoid|\bcontraindicated\b|\bdo not\b|\bshould not\b|\bmust not\b"
+    r"|\bnot (?:be )?(?:recommended|used|given|coadministered|administered|taken)\b"
+    + "".join(f"|{stem}" for stem in DIRECTIVE_CLAIM)
+)
+
 SCHEMA: dict = {
     "type": "object",
     "properties": {
@@ -253,6 +275,8 @@ def problem_of(
     lowered = sentence.text.casefold()
     if any(word in lowered for word in REASSURANCE):
         return "says the combination is safe"
+    if any(stem in lowered for stem in DIRECTIVE_CLAIM) and not DIRECTIVE_SOURCE.search(quote):
+        return "tells to avoid the combination, but the quote does not"
     if alert.other and sentence.passage >= 1:
         # The words relied on must themselves speak about the other medicine: a warfarin
         # statement in an ibuprofen label does not explain ibuprofen with apixaban.
