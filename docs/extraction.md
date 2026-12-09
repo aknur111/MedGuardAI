@@ -23,7 +23,9 @@ MED-34 does that and how it is evaluated.
    with no id; Russian names that are not in `drug_names` yet are MED-31.
 5. The doctor sends decisions through the existing `POST /visits/{visit_id}/entities`,
    now with `suggestion_id`; the suggestion records `confirm`, `edit` or `reject` and
-   the history entry it produced.
+   the history entry it produced. A suggestion made for an earlier version of the note
+   is refused with 409 once the doctor has edited the note; extracting again gives
+   suggestions for the current text.
 
 If the model is not running, the endpoint answers `available: false` with the reason and
 the doctor enters the entities by hand, as before. The model never decides alerts
