@@ -351,15 +351,24 @@ Embedder = Callable[[list[str]], list[list[float]]]
 
 
 def load_labels(
-    session: Session, sections: Iterable[LabelSection], embed: Embedder | None = None
+    session: Session,
+    sections: Iterable[LabelSection],
+    embed: Embedder | None = None,
+    checked: Iterable[str] = (),
 ) -> dict[str, int]:
-    """Replace the label passages of every substance in `sections`. The caller commits.
+    """Replace the label passages of every substance in `sections` or `checked`.
+
+    `checked` names the substances whose label was looked up. One that has no sections
+    this time (no label found, or none of the sections we use) loses its old passages, so
+    retrieval never quotes a label that is no longer current. The caller commits.
 
     Without an embedder the passages are stored without vectors; running the loader again
     with Ollama available fills them in.
     """
     drug_ids = _drug_ids(session)
-    by_drug: dict[str, list[LabelSection]] = {}
+    by_drug: dict[str, list[LabelSection]] = {
+        ingredient: [] for ingredient in checked if ingredient in drug_ids
+    }
     for section in sections:
         if section.ingredient in drug_ids:
             by_drug.setdefault(section.ingredient, []).append(section)
