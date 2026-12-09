@@ -70,7 +70,9 @@ def newest_label(client: httpx.Client, ingredient: str) -> dict | None:
         f'openfda.generic_name:"{name}" AND openfda.product_type:"HUMAN PRESCRIPTION DRUG" '
         "AND _exists_:drug_interactions"
     )
-    response = client.get(OPENFDA_URL, params={"search": query, "limit": 50})
+    # Newest first, so that the 50 results always include the latest label.
+    params = {"search": query, "sort": "effective_time:desc", "limit": 50}
+    response = client.get(OPENFDA_URL, params=params)
     if response.status_code == 404:  # openFDA answers 404 when nothing matches
         return None
     response.raise_for_status()
@@ -152,13 +154,14 @@ def main(argv: list[str] | None = None) -> int:
                     continue
                 sections += kb.label_sections(ingredient, label)
             embed = None if args.no_embed else ollama_embedder(ollama, embed_model)
-            counts = kb.load_labels(session, sections, embed=embed)
+            counts = kb.load_labels(session, sections, embed=embed, checked=ingredients)
             summary["labels"] = {
                 "passages": counts,
                 "without_label": missing,
                 "embedded": embed is not None,
             }
-            print(f"Labels: {sum(counts.values())} passages for {len(counts)} substances; "
+            with_passages = sum(1 for count in counts.values() if count)
+            print(f"Labels: {sum(counts.values())} passages for {with_passages} substances; "
                   f"no label for {missing or 'none'}")
 
         session.commit()
