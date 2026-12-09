@@ -315,7 +315,7 @@ def match_drug(text: str, names: dict[str, int]) -> int | None:
 
     `names` maps normalised names (drug_names table) to drug ids. A name matches when all
     its words start a word of the text, so "нурофена" and "Нурофен форте" both match
-    "нурофен". The longest name wins. MED-31 replaces this with the full mapping.
+    "нурофен". The longest name wins. The names come from `app.drug_names` (MED-31).
     """
     words = _words(text)
     best: tuple[int, int] | None = None
