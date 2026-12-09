@@ -50,6 +50,16 @@ By the manual check 2 of 90 sentences are unsupported (2.2 %), with one more to 
 against the full passage (94). The judge (5.6 %) and the manual check (2.2 %) are on
 opposite sides of the 5 % target, so the team review decides.
 
+## After run 3: the check for "avoid" sentences
+
+A deterministic check was added after this run: a sentence that tells to avoid the
+combination, or calls it contraindicated, is dropped unless its quote gives that
+instruction itself. On the 90 sentences above it drops only the two of alert 98 (which
+then shows the rule text). Recounted on the same answers (prompt unchanged): 88 sentences
+shown; judge 5 of 88 (5.7 %), all five the disagreements explained above; first manual
+check 0 of 88, with alert 94 still to be checked. The team review in
+`explanations-review.md` decides FR-32.
+
 `python -m ai.eval.explanations --rejudge <run>.json` now shows the judge where each
 fragment comes from (the rule for this pair, or which label and section); it has not
 been run yet because the Colab session ended.
