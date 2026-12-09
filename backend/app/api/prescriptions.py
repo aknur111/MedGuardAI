@@ -9,6 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import audit
@@ -277,6 +278,11 @@ def decide(alert_id: int, body: DecisionIn, user: DoctorUser, session: SessionDe
     audit.record(
         session, user, _JOURNAL_ACTION[body.action], object_type="alert", object_id=alert.id
     )
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as error:
+        # A parallel request answered the same alert first; the database allows one decision.
+        session.rollback()
+        raise HTTPException(409, "This alert already has a decision") from error
     session.refresh(decision)
     return _decision_out(decision)
