@@ -319,6 +319,14 @@ def decide_entities(
         for suggestion_id in answered
     ):
         raise HTTPException(422, "A suggestion is unknown, of another visit or already answered")
+    if suggestions:
+        # The same row lock as a new version takes, so the note cannot change in between.
+        session.execute(select(Visit.id).where(Visit.id == visit.id).with_for_update())
+        latest = _versions(session, visit.id)[-1].version
+        if any(row.visit_version != latest for row in suggestions.values()):
+            raise HTTPException(
+                409, "A suggestion was made for an earlier version of the note; extract again"
+            )
 
     active = list(
         session.scalars(
