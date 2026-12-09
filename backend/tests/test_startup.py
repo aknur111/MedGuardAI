@@ -1,4 +1,5 @@
 import secrets
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,6 +18,24 @@ def settings(monkeypatch):
 
     yield set_secret
     get_settings.cache_clear()
+
+
+def example_secret():
+    for line in (Path(__file__).resolve().parents[2] / ".env.example").read_text().splitlines():
+        if line.startswith("JWT_SECRET="):
+            return line.partition("=")[2]
+    raise AssertionError("JWT_SECRET is missing from .env.example")
+
+
+def test_the_example_secret_is_long_enough_but_refused(settings):
+    value = example_secret()
+    assert len(value) >= 32  # setup does not fail on length, as the review asked
+
+    settings(value)
+
+    with pytest.raises(RuntimeError, match="placeholder"):
+        with TestClient(create_app()):
+            pass
 
 
 @pytest.mark.parametrize("weak", ["", "change-me", "x" * 31])

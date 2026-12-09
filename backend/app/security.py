@@ -25,8 +25,18 @@ def verify_password(password_hash: str, password: str) -> bool:
         return False
 
 
+# The value of .env.example. Anyone can read it in the repository, so tokens signed with
+# it could be forged.
+PLACEHOLDER_PREFIX = "CHANGE-ME"
+
+
 def _secret() -> str:
     secret = get_settings().jwt_secret
+    if secret.startswith(PLACEHOLDER_PREFIX):
+        raise RuntimeError(
+            "JWT_SECRET is still the placeholder from .env.example. "
+            "Generate your own: openssl rand -hex 32"
+        )
     if len(secret) < 32:
         raise RuntimeError(
             "JWT_SECRET must be set to at least 32 characters, for example from: "
