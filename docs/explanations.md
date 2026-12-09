@@ -31,6 +31,9 @@ creates or removes an alert.
    - it names a medicine that is neither in the alert nor in the rule text;
    - it contains a number that is not in the sources;
    - it says the combination is safe;
+   - it tells to avoid the combination (or calls it contraindicated) while its quote
+     gives no such instruction ("avoid", "contraindicated", "do not", "should not", ...);
+     a pointer such as "Refer to the Contraindications section" is not one;
    - it is far in meaning from its quote (bge-m3 cosine similarity below 0.45).
 7. If at least one sentence citing a label passage survives, the checked sentences are
    shown with links to the cited passages (DailyMed). Otherwise the doctor sees the rule
@@ -49,7 +52,9 @@ creates or removes an alert.
 - every "no evidence" case gives the rule text: no passages, passages too far, passages
   that do not name the other medicine, model down, invalid answer twice, only the rule
   cited, nothing supported (7 cases, all fall back);
-- each kind of unsupported sentence is dropped;
+- each kind of unsupported sentence is dropped, including the two sentences of alert 98
+  from run 3 (a pointer to the contraindications read as "avoid the combination"), while
+  a quote that does say "avoid", "contraindicated" or "should not be given" is accepted;
 - the alert rows are byte-for-byte the same before and after an explanation, and the
   alerts of a prescription are the same with and without a model (NFR-03);
 - access: a doctor of another clinic gets 403.
@@ -77,11 +82,15 @@ Third run, 6 December 2026, 100 interaction alerts, 643 label passages of 27 sub
   check 2 (2.2 %). They disagree on different sentences (see the evaluation page), so
   **FR-32's 5 % is decided by the team review** in `docs/eval/explanations-review.md`.
 
+After run 3 a check was added for sentences that tell to avoid the combination
+(step 6). Applied to the 90 sentences of run 3 it drops exactly the two of alert 98 and
+none of the other 88; alert 98 then shows the rule text. The checks are deterministic and
+the prompt is unchanged, so this is a recount of the same answers, not a new run:
+88 sentences shown, 5 judged unsupported (5.7 %), 0 by the first manual check (alert 94
+still to be checked against the full passage).
+
 Known issues:
 
-- the model can over-read a reference ("see the contraindications of clarithromycin")
-  as an instruction to avoid the combination (alert 98); no deterministic check catches
-  this yet;
 - two sentences mix Russian and Latin letters in a name;
 - more than half of the alerts get only the rule text: the labels of many of our pairs
   do not mention the other substance in their interaction sections.
