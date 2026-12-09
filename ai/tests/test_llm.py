@@ -1,6 +1,7 @@
 """Tests of the model client and the latency report against a fake Ollama server."""
 
 import json
+import math
 
 import httpx
 import pytest
@@ -39,6 +40,9 @@ def fake_ollama(extraction=GOOD_EXTRACTION, explanation="Риск кровоте
         if request.url.path == "/api/ps":
             return httpx.Response(200, json={"models": [{"name": "qwen3.5:4b", "size": 4e9}]})
         if request.url.path == "/api/generate":
+            if body.get("stream", True):  # like Ollama: lines of JSON unless told otherwise
+                lines = '{"done": false}\n{"done": true}\n'
+                return httpx.Response(200, text=lines)
             return httpx.Response(200, json={"done": True})
         if request.url.path == "/api/embed":
             return httpx.Response(
@@ -165,6 +169,17 @@ def test_the_report_measures_every_case_and_counts_expected_entities():
         2,
     )
     assert "| qwen3.5:4b |" in text and "dimension 1024" in text
+
+
+def test_the_cold_start_unload_asks_for_a_single_answer():
+    seen = []
+    result = latency.measure_model(
+        "qwen3.5:4b", "http://test", 1, lambda _: None, fake_ollama(seen=seen)
+    )
+
+    unload = [body for path, body in seen if path == "/api/generate"]
+    assert unload == [{"model": "qwen3.5:4b", "keep_alive": 0, "stream": False}]
+    assert not math.isnan(result.cold_start_s)
 
 
 def test_invalid_answers_are_counted_not_fatal():
