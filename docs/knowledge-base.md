@@ -52,11 +52,13 @@ backend/.venv/bin/python data/load_knowledge.py                                 
 
 Ollama must be running with `bge-m3` pulled for the embeddings; `--no-embed` stores the passages without vectors and a later run fills them in. The script writes a summary to `docs/knowledge-base-load.json`.
 
+Labels are requested newest first (`sort=effective_time:desc`), and the newest label of the single substance is used. Each run replaces the passages of every substance it looked up: a substance whose label is no longer found, or no longer has any of the sections we use, loses its old passages, so an explanation never quotes an outdated label.
+
 Only this script reaches the internet, and only for public reference data; the application reads its own tables at run time (NFR-08).
 
 ## Tests
 
-`backend/tests/test_knowledge.py` (PostgreSQL with pgvector, `TEST_DATABASE_URL`): reading and selecting DDInter rows, rule versions and switching off, one alert per conflict, the review fixes above, curated sync, passage chunking, storing and finding passages by vector, refusing vectors of the wrong size.
+`backend/tests/test_knowledge.py` (PostgreSQL with pgvector, `TEST_DATABASE_URL`): reading and selecting DDInter rows, rule versions and switching off, one alert per conflict, the review fixes above, curated sync, passage chunking, storing and finding passages by vector, removing passages of a substance without a current label, asking openFDA for the newest labels first, refusing vectors of the wrong size.
 
 ## Licence note
 
