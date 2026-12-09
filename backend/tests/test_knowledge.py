@@ -222,6 +222,28 @@ def test_label_passages_are_stored_with_vectors_and_found_again(session):
     assert best.source == "openFDA drug label" and best.source_version == "set-simvastatin v3"
 
 
+def test_a_substance_without_a_current_label_loses_its_old_passages(session):
+    kb.load_labels(
+        session,
+        [label("warfarin", "Old warfarin text."), label("simvastatin", "Old statin text.")],
+    )
+
+    # The next run finds no label for warfarin and only an unused section for simvastatin.
+    counts = kb.load_labels(session, [], checked=["warfarin", "simvastatin", "unknown-drug"])
+
+    assert counts == {"simvastatin": 0, "warfarin": 0}
+    assert session.scalar(select(func.count()).select_from(m.LabelChunk)) == 0
+
+
+def test_substances_that_were_not_looked_up_keep_their_passages(session):
+    kb.load_labels(session, [label("warfarin", "Warfarin text.")])
+
+    kb.load_labels(session, [label("simvastatin", "Statin text.")], checked=["simvastatin"])
+
+    kept = session.scalars(select(m.LabelChunk.content).order_by(m.LabelChunk.content)).all()
+    assert kept == ["Statin text.", "Warfarin text."]
+
+
 def test_vectors_of_the_wrong_size_are_refused(session):
     with pytest.raises(ValueError, match="1024"):
         kb.load_labels(session, [label("warfarin", "Text.")], embed=lambda texts: [[0.1] * 768])
@@ -269,13 +291,15 @@ def test_the_newest_label_of_the_plain_substance_is_chosen():
     seen = []
 
     def handle(request):
-        seen.append(request.url.params["search"])
+        seen.append(request.url.params)
         return httpx.Response(200, json={"results": results})
 
     with httpx.Client(transport=httpx.MockTransport(handle)) as client:
         label = load_knowledge.newest_label(client, "paracetamol")
 
     assert label["id"] == "new"
-    assert '"acetaminophen"' in seen[0]  # the US name is used for the search
+    assert '"acetaminophen"' in seen[0]["search"]  # the US name is used for the search
+    # openFDA is asked for the newest labels first, so the limit cannot cut the latest off.
+    assert seen[0]["sort"] == "effective_time:desc"
     with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(404))) as client:
         assert load_knowledge.newest_label(client, "salbutamol") is None
