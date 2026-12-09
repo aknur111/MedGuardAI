@@ -131,8 +131,14 @@ def _blocking(session: Session, prescriptions: list[Prescription]) -> list[Block
     ]
 
 
-def _other_approved(session: Session, patient_id: int, doctor_id: int, start: date) -> list:
-    """Medicines of other doctors' approved schedules that are still running at the start."""
+def _other_approved(
+    session: Session, patient_id: int, doctor_id: int, start: date, end: date
+) -> list:
+    """Medicines of other doctors' approved schedules that run while the new regimen does.
+
+    Both ends count: a schedule that starts after the new regimen has ended, or ended
+    before it starts, takes no medicine at the same time.
+    """
     return list(
         session.scalars(
             select(Prescription)
@@ -142,6 +148,7 @@ def _other_approved(session: Session, patient_id: int, doctor_id: int, start: da
                 Schedule.patient_id == patient_id,
                 Schedule.doctor_id != doctor_id,
                 Schedule.status == ScheduleStatus.APPROVED,
+                Schedule.start_date <= end,
                 ScheduleItem.end_date >= start,
             )
         )
@@ -153,7 +160,10 @@ def check_regimen(session: Session, schedule: Schedule, prescriptions: list[Pres
     knowledge = load_knowledge(session)
     chart = patient_facts(session, schedule.patient_id, date.today())
     in_chart = {medicine.ingredients for medicine in chart.medicines}
-    others = _other_approved(session, schedule.patient_id, schedule.doctor_id, schedule.start_date)
+    end = max(item.end_date for item in _items(session, schedule))
+    others = _other_approved(
+        session, schedule.patient_id, schedule.doctor_id, schedule.start_date, end
+    )
     names = {p.id: _drug_name(session, p) for p in prescriptions}
     # One conflict between two medicines is one alert, from whichever side it was seen.
     recorded = {
