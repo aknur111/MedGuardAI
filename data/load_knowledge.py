@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
+from app import drug_names
 from app import knowledge as kb
 from app import models as m
 
@@ -121,8 +122,10 @@ def main(argv: list[str] | None = None) -> int:
 
         if not args.no_curated:
             kb.sync_curated(session)
+            added = drug_names.sync_names(session)
             summary["curated"] = "synchronised"
-            print("Curated rules and dose ranges synchronised.")
+            summary["drug_names_added"] = added
+            print(f"Curated rules and dose ranges synchronised; {added} drug names added.")
 
         if not args.no_ddinter:
             pairs = download_ddinter(http, args.ddinter_dir)
