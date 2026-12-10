@@ -31,11 +31,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "data"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
 import httpx
-
-from ai.eval.notes import RU_GENERIC
 from app import explanation as xp
 from app import knowledge as kb
 from app.extraction import ModelUnavailable, ollama_chat
+
+from ai.eval.notes import RU_GENERIC
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = 100
