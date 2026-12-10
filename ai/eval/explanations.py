@@ -27,16 +27,17 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "backend"), str(ROOT / "data")]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "data"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
 import httpx
+
+from ai.eval.notes import RU_GENERIC
 from app import explanation as xp
 from app import knowledge as kb
 from app.extraction import ModelUnavailable, ollama_chat
 
-from ai.eval.notes import RU_GENERIC
-
+ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = 100
 SEED = 2026
 TARGET = 0.05
@@ -67,9 +68,7 @@ def alerts(pairs: dict, rng: random.Random) -> list[xp.AlertFacts]:
     for pair in sorted(pairs.values(), key=lambda p: p.code):
         by_level[pair.level].append(pair)
     room = SAMPLE - len(by_level["major"]) - len(by_level["minor"])
-    chosen = (
-        by_level["major"] + rng.sample(by_level["moderate"], room) + by_level["minor"]
-    )
+    chosen = by_level["major"] + rng.sample(by_level["moderate"], room) + by_level["minor"]
     facts = []
     for pair in chosen:
         level = kb.LEVELS[pair.level]
@@ -126,14 +125,11 @@ def nearest(
     query: list[float], passages: list[xp.Passage], vectors: dict, ingredients: set[str]
 ) -> list[xp.Passage]:
     scored = [
-        (1 - xp.cosine(query, vectors[p.id]), p)
-        for p in passages
-        if p.ingredient in ingredients
+        (1 - xp.cosine(query, vectors[p.id]), p) for p in passages if p.ingredient in ingredients
     ]
     scored.sort(key=lambda item: item[0])
     return [
-        xp.Passage(**{**vars(p), "distance": distance})
-        for distance, p in scored[: xp.CANDIDATES]
+        xp.Passage(**{**vars(p), "distance": distance}) for distance, p in scored[: xp.CANDIDATES]
     ]
 
 
@@ -147,9 +143,7 @@ def judge_source(alert: xp.AlertFacts, number: int, evidence: list[xp.Passage]) 
             f"{alert.rule_text}"
         )
     passage = evidence[number - 1]
-    return (
-        f"From the {passage.ingredient} drug label ({passage.section}): {passage.text}"
-    )
+    return f"From the {passage.ingredient} drug label ({passage.section}): {passage.text}"
 
 
 def rejudge(path: Path, judge_chat) -> dict:
@@ -163,9 +157,7 @@ def rejudge(path: Path, judge_chat) -> dict:
         ]
         for shown in record["shown"]:
             shown["source"] = judge_source(alert, shown["passage"], evidence)
-            shown["supported"], shown["why"] = judge(
-                judge_chat, shown["text"], shown["source"]
-            )
+            shown["supported"], shown["why"] = judge(judge_chat, shown["text"], shown["source"])
     return data
 
 
@@ -179,42 +171,26 @@ def judge(chat, statement: str, passage: str) -> tuple[bool | None, str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Evaluate the alert explanations (MED-33)"
-    )
+    parser = argparse.ArgumentParser(description="Evaluate the alert explanations (MED-33)")
     parser.add_argument("--model", default=os.environ.get("LLM_MODEL", "qwen3.5:4b"))
-    parser.add_argument(
-        "--embed-model", default=os.environ.get("EMBED_MODEL", "bge-m3")
-    )
-    parser.add_argument(
-        "--judge", default="qwen3:14b", help="Larger model that judges support"
-    )
-    parser.add_argument(
-        "--url", default=os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
-    )
+    parser.add_argument("--embed-model", default=os.environ.get("EMBED_MODEL", "bge-m3"))
+    parser.add_argument("--judge", default="qwen3:14b", help="Larger model that judges support")
+    parser.add_argument("--url", default=os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"))
     parser.add_argument("--ddinter-dir", type=Path, help="Downloaded DDInter CSV files")
-    parser.add_argument(
-        "--seed", type=int, default=SEED, help="Sample of moderate pairs"
-    )
+    parser.add_argument("--seed", type=int, default=SEED, help="Sample of moderate pairs")
     parser.add_argument("--machine", default="not stated")
     parser.add_argument("--out", default="docs/eval/explanations")
-    parser.add_argument(
-        "--rejudge", type=Path, help="Judge an earlier run's JSON again"
-    )
+    parser.add_argument("--rejudge", type=Path, help="Judge an earlier run's JSON again")
     args = parser.parse_args(argv)
 
     if args.rejudge:
         data = rejudge(args.rejudge, ollama_chat(args.url, args.judge, timeout=300))
         data["meta"]["judge"] = args.judge + " (judged again with the source named)"
         out = Path(args.out)
-        out.with_suffix(".json").write_text(
-            json.dumps(data, ensure_ascii=False, indent=1)
-        )
+        out.with_suffix(".json").write_text(json.dumps(data, ensure_ascii=False, indent=1))
         text = report(data["records"], data["meta"])
         out.with_suffix(".md").write_text(text, encoding="utf-8")
-        (out.parent / f"{out.name}-review.md").write_text(
-            review(data["records"]), encoding="utf-8"
-        )
+        (out.parent / f"{out.name}-review.md").write_text(review(data["records"]), encoding="utf-8")
         print(text)
         return 0
 
@@ -274,9 +250,7 @@ def main(argv: list[str] | None = None) -> int:
                     for p in result.evidence
                 ],
                 "dropped": [
-                    {"text": s.text, "problem": s.problem}
-                    for s in result.sentences
-                    if s.problem
+                    {"text": s.text, "problem": s.problem} for s in result.sentences if s.problem
                 ],
                 "shown": [],
             }
