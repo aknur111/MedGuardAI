@@ -23,7 +23,7 @@ MATRIX = {
     # The record of patient A, who belongs to clinic A.
     ("get", "/patients/{patient_id}"): {"doctor_a", "patient_a"},
     ("post", "/patients/{patient_id}/prescriptions"): {"doctor_a"},
-    ("get", "/prescriptions/{prescription_id}"): {"doctor_a", "patient_a"},
+    ("get", "/prescriptions/{prescription_id}"): {"doctor_a"},
     ("post", "/alerts/{alert_id}/decision"): {"doctor_a"},
     ("post", "/patients/{patient_id}/visits"): {"doctor_a"},
     ("get", "/patients/{patient_id}/visits"): {"doctor_a"},
@@ -42,6 +42,8 @@ MATRIX = {
     ("post", "/history/{entry_id}"): {"patient_a"},
     ("post", "/history/{entry_id}/withdraw"): {"patient_a"},
     ("post", "/history/{entry_id}/review"): {"doctor_a"},
+    # An active medicine of patient A.
+    ("post", "/history/{entry_id}/stop"): {"doctor_a"},
     ("post", "/slots"): {"doctor_a", "doctor_b"},
     ("get", "/slots/free"): {"doctor_a", "doctor_b", "patient_a", "patient_b"},
     ("post", "/slots/{slot_id}"): {"doctor_a"},
@@ -155,6 +157,8 @@ def call(world, method, path, caller):
         body = {"prescription_ids": [ids["plain_id"]], "start_date": "2027-01-11"}
     if path.endswith("/times"):
         body = {"item_id": ids["item_id"], "times": ["09:00"]}
+    if path.endswith("/stop"):
+        ids["entry_id"] = world.add_entry("a", "medication", "Омепразол", "omeprazole")
     # Reading uses the approved schedule, changing uses the draft.
     schedule_id = ids["approved_id"] if method == "get" else ids["draft_id"]
     url = path.format(**ids, schedule_id=schedule_id)

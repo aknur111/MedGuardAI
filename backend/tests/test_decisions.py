@@ -1,5 +1,8 @@
+import threading
+
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app import models as m
 
@@ -74,8 +77,11 @@ def test_an_accepted_risk_stays_visible_on_the_patient_card(world, alert):
     decide_other = world.propose("doctor_a", "a", "naproxen", 250, 2).json()
     decide(world, "doctor_a", decide_other["alerts"][0]["id"], "cancel")
 
-    for login in ("doctor_a", "patient_a"):
-        card = world.client.get(f"/patients/{world.patient_ids['a']}", headers=world.headers(login))
+    url = f"/patients/{world.patient_ids['a']}"
+    own = world.client.get(url, headers=world.headers("patient_a")).json()
+    assert own["accepted_risks"] == []  # the patient never sees the doctor's alerts
+    for login in ("doctor_a",):
+        card = world.client.get(url, headers=world.headers(login))
         risks = card.json()["accepted_risks"]
         assert [
             (r["drug"], r["level"], r["conflicting"], r["comment"], r["doctor"]) for r in risks
@@ -144,3 +150,81 @@ def test_accepting_a_risk_is_journalled_and_a_refused_attempt_is_not(world, aler
     assert [(e.role, e.object_type, e.object_id) for e in events] == [
         (m.Role.DOCTOR, "alert", alert["id"])
     ]
+
+
+def test_the_database_itself_allows_one_decision_per_alert(world, alert):
+    decide(world, "doctor_a", alert["id"], comment="first")
+
+    with world.session() as session:
+        doctor = session.scalar(select(m.Doctor).limit(1))
+        session.add(
+            m.Decision(alert_id=alert["id"], doctor_id=doctor.id, action=m.DecisionAction.CANCEL)
+        )
+        with pytest.raises(IntegrityError, match="uq_decisions_alert_id"):
+            session.flush()
+
+
+def test_parallel_requests_for_one_alert_give_exactly_one_decision(world):
+    world.add_entry("a", "medication", "Варфарин", "warfarin")
+    headers = world.headers("doctor_a")
+    rounds = 6
+
+    for ingredient in ["ibuprofen", "naproxen", "diclofenac"] * (rounds // 3):
+        alert_id = world.propose("doctor_a", "a", ingredient, 400, 2).json()["alerts"][0]["id"]
+        start = threading.Barrier(2)
+        codes = []
+
+        def send(action, alert_id=alert_id, start=start, codes=codes):
+            start.wait()
+            body = {"action": action, "comment": "Benefit outweighs the risk"}
+            response = world.client.post(f"/alerts/{alert_id}/decision", json=body, headers=headers)
+            codes.append(response.status_code)
+
+        threads = [threading.Thread(target=send, args=(a,)) for a in ("accept_risk", "change")]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert sorted(codes) == [201, 409]
+
+    with world.session() as session:
+        decisions = session.scalar(select(func.count()).select_from(m.Decision))
+        accepted = session.scalar(
+            select(func.count())
+            .select_from(m.AuditEvent)
+            .where(m.AuditEvent.action.in_(["accept_risk", "change_after_alert"]))
+        )
+    assert decisions == rounds and accepted == rounds  # a refused request leaves no event
+
+
+def test_a_decision_that_loses_the_race_gets_409_and_leaves_no_event(world, alert, monkeypatch):
+    """The other request commits between the check of this one and its commit."""
+    from app import audit
+    from app.api import prescriptions
+
+    original = audit.record
+
+    def rival_commits_first(session, user, action, **fields):
+        with world.session() as other:
+            doctor = other.scalar(select(m.Doctor).limit(1))
+            other.add(
+                m.Decision(
+                    alert_id=alert["id"], doctor_id=doctor.id, action=m.DecisionAction.CANCEL
+                )
+            )
+            other.commit()
+        original(session, user, action, **fields)
+
+    monkeypatch.setattr(prescriptions.audit, "record", rival_commits_first)
+
+    response = decide(world, "doctor_a", alert["id"], comment="too late")
+
+    assert response.status_code == 409
+    monkeypatch.undo()
+    with world.session() as session:
+        assert session.scalar(select(func.count()).select_from(m.Decision)) == 1
+        assert (
+            session.scalars(select(m.AuditEvent).where(m.AuditEvent.action == "accept_risk")).all()
+            == []
+        )

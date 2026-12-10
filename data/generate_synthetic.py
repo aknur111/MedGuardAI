@@ -146,7 +146,7 @@ def _patients(session, rng, count, clinics, doctors, drugs, start, password_hash
             full_name=_full_name(rng, sex),
             birth_date=date(start.year - age, rng.randint(1, 12), rng.randint(1, 28)),
             sex=sex,
-            phone=f"+7 700 000 {number // 100:02d} {number % 100:02d}",
+            phone=f"+7700000{number:04d}",
         )
         session.add(patient)
         session.flush()
@@ -158,6 +158,7 @@ def _patients(session, rng, count, clinics, doctors, drugs, start, password_hash
 
 def _slots(session, rng, doctors, patients, start) -> None:
     days = [start + timedelta(days=i) for i in range(14)]
+    busy: set[tuple[int, datetime]] = set()
     for doctor in doctors:
         own = [p for p in patients if p.clinic_id == doctor.clinic_id]
         for day in (d for d in days if d.weekday() < 5):
@@ -168,11 +169,16 @@ def _slots(session, rng, doctors, patients, start) -> None:
                 )
                 session.add(slot)
                 if own and rng.random() < 0.3:
+                    patient_id = rng.choice(own).id
+                    # Nobody can be with two doctors at once, as in the booking API.
+                    if (patient_id, begins) in busy:
+                        continue
+                    busy.add((patient_id, begins))
                     session.flush()
                     session.add(
                         m.Appointment(
                             slot_id=slot.id,
-                            patient_id=rng.choice(own).id,
+                            patient_id=patient_id,
                             created_at=begins - timedelta(days=3),
                         )
                     )

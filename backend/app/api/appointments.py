@@ -94,8 +94,9 @@ class QuestionnaireOut(BaseModel):
     recorded_at: datetime
 
 
-def _own_patient(session: Session, user: User) -> Patient:
-    patient = session.scalar(select(Patient).where(Patient.user_id == user.id))
+def _own_patient(session: Session, user: User, *, lock: bool = False) -> Patient:
+    query = select(Patient).where(Patient.user_id == user.id)
+    patient = session.scalar(query.with_for_update() if lock else query)
     if patient is None:
         raise HTTPException(409, "Create a patient profile before booking")
     return patient
@@ -134,7 +135,9 @@ def _visible_appointment(
 
 @router.post("/slots/{slot_id}/book", response_model=AppointmentOut, status_code=201)
 def book(slot_id: int, user: PatientUser, session: SessionDep) -> AppointmentOut:
-    patient = _own_patient(session, user)
+    # Locking the patient serialises this patient's bookings, so that two requests for
+    # different slots at the same time cannot both pass the overlap check below.
+    patient = _own_patient(session, user, lock=True)
     # Locking the slot makes parallel attempts wait; only the first one finds it free.
     slot = session.get(Slot, slot_id, with_for_update=True)
     if slot is None or slot.removed_at is not None or slot.starts_at <= datetime.now(UTC):

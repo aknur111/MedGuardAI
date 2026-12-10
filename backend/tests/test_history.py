@@ -198,3 +198,48 @@ def test_changes_and_openings_are_journalled(world):
         ("doctor", "open_record", world.patient_ids["a"]),
         ("doctor", "confirm_entry", entry["id"]),
     ]
+
+
+def stop(world, entry_id, login="doctor_a"):
+    return world.client.post(f"/history/{entry_id}/stop", headers=world.headers(login))
+
+
+@pytest.mark.parametrize("source", ["doctor_confirmed", "visit_record", "patient_reported"])
+def test_a_doctor_stops_a_medicine_of_any_source_and_the_alerts_end(world, source):
+    entry_id = world.add_entry("a", "medication", "Варфарин", "warfarin", source=source)
+    assert world.propose("doctor_a", "a", "ibuprofen", 400, 3).json()["alerts"]
+
+    response = stop(world, entry_id)
+
+    assert response.status_code == 200 and response.json()["status"] == "withdrawn"
+    assert world.propose("doctor_a", "a", "ibuprofen", 400, 3).json()["alerts"] == []
+    assert [(e["title"], e["status"]) for e in read(world)] == [("Варфарин", "withdrawn")]
+    assert stop(world, entry_id).status_code == 409
+
+
+@pytest.mark.parametrize("kind", ["allergy", "condition", "past_illness", "note"])
+def test_only_a_medicine_can_be_stopped(world, kind):
+    entry_id = world.add_entry("a", kind, "x")
+
+    assert stop(world, entry_id).status_code == 409
+    assert [e["status"] for e in read(world)] == ["active"]
+
+
+@pytest.mark.parametrize("login", ["patient_a", "doctor_b", "admin"])
+def test_only_a_doctor_of_the_clinic_stops_a_medicine(world, login):
+    entry_id = world.add_entry("a", "medication", "Варфарин", "warfarin")
+
+    assert stop(world, entry_id, login=login).status_code == 403
+
+
+def test_stopping_a_medicine_is_journalled(world):
+    entry_id = world.add_entry("a", "medication", "Варфарин", "warfarin")
+    stop(world, entry_id)
+
+    with world.session() as session:
+        events = session.scalars(
+            select(m.AuditEvent).where(m.AuditEvent.action == "stop_medicine")
+        ).all()
+    assert [(e.role, e.object_type, e.object_id) for e in events] == [
+        ("doctor", "history_entry", entry_id)
+    ]

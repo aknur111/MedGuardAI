@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_name: str = "MedGuard API"
+    # Browser origins that may call the API, separated by commas (the web frontend).
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     # No default on purpose: credentials never live in the source code.
     database_url: str = ""
     jwt_secret: str = ""

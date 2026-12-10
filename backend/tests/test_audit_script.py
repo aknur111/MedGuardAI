@@ -1,6 +1,6 @@
 """FR-45: a scripted session of 20 actions leaves exactly 20 events with the right user."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
@@ -92,7 +92,9 @@ def test_a_scripted_session_of_20_actions_leaves_20_correct_events(world):
         (logins.get(e.user_id), e.action, e.object_type, e.object_id, e.success) for e in events
     ] == expected
     finished = datetime.now(UTC)
-    assert all(started <= e.occurred_at <= finished for e in events)
+    # the database stamps the time, and its clock may differ slightly from this one
+    slack = timedelta(seconds=5)
+    assert all(started - slack <= e.occurred_at <= finished + slack for e in events)
     assert [e.occurred_at for e in events] == sorted(e.occurred_at for e in events)
     roles = {e.action: e.role for e in events if logins.get(e.user_id) == "admin"}
     assert roles == {"sign_in": m.Role.ADMINISTRATOR, "sign_out": m.Role.ADMINISTRATOR}

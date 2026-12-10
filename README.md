@@ -176,7 +176,7 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 
 ### Sign-in and access rules
 
-`POST /auth/login` returns a token to send as `Authorization: Bearer <token>`. Every authenticated reply carries a fresh token in the `X-Session-Token` header, which the client keeps, so a session ends after 30 minutes without requests. `POST /auth/logout` revokes the tokens of the account. Five failed sign-ins lock an account for 15 minutes. Passwords are stored as Argon2id hashes.
+`POST /auth/login` returns a token to send as `Authorization: Bearer <token>`. Every authenticated reply carries a fresh token in the `X-Session-Token` header, which the client keeps, so a session ends after 30 minutes without requests. `POST /auth/logout` revokes the tokens of the account, which ends its sessions on all devices. Five failed sign-ins lock an account for 15 minutes. Passwords are stored as Argon2id hashes. The API does not start if `JWT_SECRET` is shorter than 32 characters or is still the placeholder of `.env.example`; make your own with `openssl rand -hex 32`. A web frontend on `http://localhost:3000` may call the API from the browser and read `X-Session-Token`; other origins go into `CORS_ORIGINS`.
 
 | Endpoint | No session | Patient | Doctor | Administrator |
 |---|---|---|---|---|
@@ -187,7 +187,7 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 | `POST /patients/{id}/profile` | 401 | own | 403 | 403 |
 | `GET /patients/{id}/history` | 401 | own | own clinic | 403 |
 | `POST /patients/{id}/history`, `POST /history/{id}`, `POST /history/{id}/withdraw` | 401 | own | 403 | 403 |
-| `POST /history/{id}/review` | 401 | 403 | own clinic | 403 |
+| `POST /history/{id}/review`, `POST /history/{id}/stop` | 401 | 403 | own clinic | 403 |
 | `GET /icd10` | 401 | yes | yes | 403 |
 | `GET /slots/free` | 401 | yes | yes | 403 |
 | `POST /slots`, `POST /slots/{id}`, `POST /slots/{id}/remove` | 401 | 403 | own slots | 403 |
@@ -198,7 +198,7 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 | `GET /admin/statistics`, `GET /admin/clinics`, `POST /admin/doctors/{id}/activation` | 401 | 403 | 403 | yes |
 | `GET /admin/journal/logins`, `GET /admin/journal/events` and the `.csv` exports | 401 | 403 | 403 | yes |
 | `POST /patients/{id}/prescriptions` | 401 | 403 | own clinic | 403 |
-| `GET /prescriptions/{id}` | 401 | own | own clinic | 403 |
+| `GET /prescriptions/{id}` | 401 | 403 | own clinic | 403 |
 | `POST /alerts/{id}/decision` | 401 | 403 | the prescribing doctor | 403 |
 | `POST /patients/{id}/visits`, `GET /patients/{id}/visits`, `GET /visits/{id}` | 401 | 403 | own clinic | 403 |
 | `POST /visits/{id}/versions`, `POST /visits/{id}/entities` | 401 | 403 | the author of the visit | 403 |
@@ -234,7 +234,7 @@ Duplicate therapy with the same substance is critical and with the same class is
 
 `POST /patients/{id}/prescriptions` takes `drug_id`, `dose_mg`, `times_per_day`, `duration_days`, an optional `intake_condition` and an optional `visit_id` (FR-21). It stores the proposal, runs the engine at once on the active medicines, allergies and diagnoses of the chart, stores every alert with all elements of FR-28 and returns them. The reply carries `summary` (`alerts`, `no_findings` or `insufficient_data`), `gaps`, `dose_status`, the alerts critical first, and `open_critical`, the number of critical alerts without a decision. An empty knowledge base gives `insufficient_data`, never `no_findings`. `GET /prescriptions/{id}` returns the stored result unchanged.
 
-`POST /alerts/{id}/decision` lets the prescribing doctor answer one alert with `accept_risk`, `change` or `cancel`. Accepting a risk without a non-blank `comment` is rejected with 422 (FR-29). An alert gets one decision, and the alert itself is never removed. Accepted risks appear in `accepted_risks` on `GET /patients/{id}` with the doctor, time and comment.
+`POST /alerts/{id}/decision` lets the prescribing doctor answer one alert with `accept_risk`, `change` or `cancel`. Accepting a risk without a non-blank `comment` is rejected with 422 (FR-29). An alert gets one decision, which the database enforces, and the alert itself is never removed. Accepted risks appear in `accepted_risks` on `GET /patients/{id}` with the doctor, time and comment, for doctors only: a patient never sees the alerts or the decisions, and `GET /prescriptions/{id}` is closed to patients.
 
 Every sign-in (also a failed one), sign-out, record opening by a doctor, safety check and decision writes an audit event with the user, role, time, action and object identifier, never clinical text (FR-45). The application has no endpoint that edits or deletes events, and the database refuses updates. `backend/tests/test_audit_script.py` runs 20 scripted actions and checks that exactly 20 correct events exist.
 
@@ -256,13 +256,13 @@ The minimum interval is half of an even spacing, or 4 hours for paracetamol, ibu
 
 `POST /auth/register` creates a patient account together with the profile (login, password of at least 8 characters, name, date of birth, sex, phone) and signs the person in (FR-04). A login or a phone number that is already in use gets 409; phone numbers are compared by their digits. `POST /patients/{id}/profile` changes the own profile.
 
-`POST /patients/{id}/history` adds a past illness, condition, allergy (reaction in `details`), medicine or remark, labelled patient-reported with the date (FR-05). `POST /history/{id}` replaces an own entry and `POST /history/{id}/withdraw` removes it; nothing is deleted. A doctor of the clinic answers with `POST /history/{id}/review`: `confirm` changes the label to doctor-confirmed, `correct` replaces the entry with the doctor's values, `reject` keeps it in the log only (FR-07). Only active entries reach the safety check, and a patient-reported entry counts before it is reviewed. Conditions carry ICD-10 codes; `GET /icd10?query=` finds them by code or Russian name (FR-08, a subset of the classification).
+`POST /patients/{id}/history` adds a past illness, condition, allergy (reaction in `details`), medicine or remark, labelled patient-reported with the date (FR-05). `POST /history/{id}` replaces an own entry and `POST /history/{id}/withdraw` removes it; nothing is deleted. A doctor of the clinic answers with `POST /history/{id}/review`: `confirm` changes the label to doctor-confirmed, `correct` replaces the entry with the doctor's values, `reject` keeps it in the log only (FR-07). Only active entries reach the safety check, and a patient-reported entry counts before it is reviewed. `POST /history/{id}/stop` lets a doctor record that a medicine of any source is no longer taken. Conditions carry ICD-10 codes; `GET /icd10?query=` finds them by code or Russian name (FR-08, a subset of the classification).
 
-A newly registered patient has no clinic, so doctors see the record only after a booking. Registration has no confirmation of the phone number and no rate limit.
+A newly registered patient has no clinic, so doctors see the record only after a booking. Registration has no confirmation of the phone number and no rate limit, and its 409 answer shows that a login or phone is in use.
 
 ### Slots, booking and questionnaire
 
-A doctor publishes up to 50 slots at once with `POST /slots`; overlapping slots of one doctor are rejected and then nothing is published (FR-09). A slot without a booking can be moved or removed. `GET /slots/free` lists future unbooked slots filtered by clinic, specialty, doctor and day (FR-10). `POST /slots/{id}/book` takes one slot; parallel attempts give exactly one booking (FR-11). The patient or the slot's doctor cancels a future booking, which frees the slot. `GET /appointments?day=YYYY-MM-DD&days=7` is the doctor's list in time order (FR-12); days are counted at UTC+5.
+A doctor publishes up to 50 slots at once with `POST /slots`; overlapping slots of one doctor are rejected and then nothing is published (FR-09). A slot without a booking can be moved or removed. `GET /slots/free` lists future unbooked slots filtered by clinic, specialty, doctor and day (FR-10). `POST /slots/{id}/book` takes one slot; parallel attempts give exactly one booking, and one patient cannot hold two overlapping bookings even when both requests arrive at once (FR-11). The patient or the slot's doctor cancels a future booking, which frees the slot. `GET /appointments?day=YYYY-MM-DD&days=7` is the doctor's list in time order (FR-12); days are counted at UTC+5.
 
 An active booking opens the patient's record to all doctors of the booked clinic, and cancelling it takes that access away. Before the slot time the patient can send `POST /appointments/{id}/questionnaire`; the answers are a patient-reported entry that appears in `questionnaire` of the visit linked to the booking, where the doctor can confirm, correct or discard it (FR-15). Confirmations and reminders in Telegram are MED-54.
 
