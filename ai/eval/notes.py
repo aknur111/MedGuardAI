@@ -173,13 +173,9 @@ def make_note(rng: random.Random, number: int) -> Note:
         surface = _drug_surface(rng, ingredient)
         dose = DOSES[ingredient] if rng.random() < 0.7 else ""
         otc = ingredient in catalog.OVER_THE_COUNTER
-        choices = (
-            FREQUENCIES if otc else [f for f in FREQUENCIES if f != "по требованию"]
-        )
+        choices = FREQUENCIES if otc else [f for f in FREQUENCIES if f != "по требованию"]
         frequency = rng.choice(choices) if rng.random() < 0.8 else ""
-        lead = rng.choice(
-            ["Сам пьёт", "Принимает", ""] if otc else ["Принимает", "Получает", ""]
-        )
+        lead = rng.choice(["Сам пьёт", "Принимает", ""] if otc else ["Принимает", "Получает", ""])
         if not lead:  # the name starts the sentence
             surface = surface[0].upper() + surface[1:]
         text = " ".join(x for x in [lead, surface, dose, frequency] if x)
