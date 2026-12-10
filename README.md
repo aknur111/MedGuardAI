@@ -198,7 +198,7 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 | `GET /admin/statistics`, `GET /admin/clinics`, `POST /admin/doctors/{id}/activation` | 401 | 403 | 403 | yes |
 | `GET /admin/journal/logins`, `GET /admin/journal/events` and the `.csv` exports | 401 | 403 | 403 | yes |
 | `POST /patients/{id}/prescriptions` | 401 | 403 | own clinic | 403 |
-| `GET /prescriptions/{id}` | 401 | own | own clinic | 403 |
+| `GET /prescriptions/{id}` | 401 | 403 | own clinic | 403 |
 | `POST /alerts/{id}/decision` | 401 | 403 | the prescribing doctor | 403 |
 | `POST /patients/{id}/visits`, `GET /patients/{id}/visits`, `GET /visits/{id}` | 401 | 403 | own clinic | 403 |
 | `POST /visits/{id}/versions`, `POST /visits/{id}/entities` | 401 | 403 | the author of the visit | 403 |
@@ -234,7 +234,7 @@ Duplicate therapy with the same substance is critical and with the same class is
 
 `POST /patients/{id}/prescriptions` takes `drug_id`, `dose_mg`, `times_per_day`, `duration_days`, an optional `intake_condition` and an optional `visit_id` (FR-21). It stores the proposal, runs the engine at once on the active medicines, allergies and diagnoses of the chart, stores every alert with all elements of FR-28 and returns them. The reply carries `summary` (`alerts`, `no_findings` or `insufficient_data`), `gaps`, `dose_status`, the alerts critical first, and `open_critical`, the number of critical alerts without a decision. An empty knowledge base gives `insufficient_data`, never `no_findings`. `GET /prescriptions/{id}` returns the stored result unchanged.
 
-`POST /alerts/{id}/decision` lets the prescribing doctor answer one alert with `accept_risk`, `change` or `cancel`. Accepting a risk without a non-blank `comment` is rejected with 422 (FR-29). An alert gets one decision, which the database enforces, and the alert itself is never removed. Accepted risks appear in `accepted_risks` on `GET /patients/{id}` with the doctor, time and comment.
+`POST /alerts/{id}/decision` lets the prescribing doctor answer one alert with `accept_risk`, `change` or `cancel`. Accepting a risk without a non-blank `comment` is rejected with 422 (FR-29). An alert gets one decision, which the database enforces, and the alert itself is never removed. Accepted risks appear in `accepted_risks` on `GET /patients/{id}` with the doctor, time and comment, for doctors only: a patient never sees the alerts or the decisions, and `GET /prescriptions/{id}` is closed to patients.
 
 Every sign-in (also a failed one), sign-out, record opening by a doctor, safety check and decision writes an audit event with the user, role, time, action and object identifier, never clinical text (FR-45). The application has no endpoint that edits or deletes events, and the database refuses updates. `backend/tests/test_audit_script.py` runs 20 scripted actions and checks that exactly 20 correct events exist.
 

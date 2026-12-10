@@ -23,7 +23,7 @@ MATRIX = {
     # The record of patient A, who belongs to clinic A.
     ("get", "/patients/{patient_id}"): {"doctor_a", "patient_a"},
     ("post", "/patients/{patient_id}/prescriptions"): {"doctor_a"},
-    ("get", "/prescriptions/{prescription_id}"): {"doctor_a", "patient_a"},
+    ("get", "/prescriptions/{prescription_id}"): {"doctor_a"},
     ("post", "/alerts/{alert_id}/decision"): {"doctor_a"},
     ("post", "/patients/{patient_id}/visits"): {"doctor_a"},
     ("get", "/patients/{patient_id}/visits"): {"doctor_a"},

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app import audit
 from app.api.deps import SessionDep, require_roles
-from app.api.patients import AccessiblePatient, ClinicalUser, accessible_patient
+from app.api.patients import AccessiblePatient, accessible_patient
 from app.engine.engine import run_checks
 from app.engine.types import Finding, Proposal
 from app.models import (
@@ -229,8 +229,12 @@ def propose_medicine(
 
 @router.get("/prescriptions/{prescription_id}", response_model=PrescriptionOut)
 def read_prescription(
-    prescription_id: int, user: ClinicalUser, session: SessionDep
+    prescription_id: int, user: DoctorUser, session: SessionDep
 ) -> PrescriptionOut:
+    """For doctors only: the reply is the safety check, which a patient never sees.
+
+    A patient sees medicines through the approved schedule (FR-35).
+    """
     prescription = session.get(Prescription, prescription_id)
     if prescription is None:
         raise HTTPException(403, "No access to this prescription")  # same answer as no access

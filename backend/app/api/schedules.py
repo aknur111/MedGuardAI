@@ -205,7 +205,7 @@ def _prescriptions(session: Session, schedule: Schedule) -> list[Prescription]:
     return [session.get(Prescription, item.prescription_id) for item in _items(session, schedule)]
 
 
-def _schedule_out(session: Session, schedule: Schedule) -> ScheduleOut:
+def _schedule_out(session: Session, schedule: Schedule, *, with_alerts: bool = True) -> ScheduleOut:
     items = []
     for item in _items(session, schedule):
         prescription = session.get(Prescription, item.prescription_id)
@@ -228,7 +228,10 @@ def _schedule_out(session: Session, schedule: Schedule) -> ScheduleOut:
         start_date=schedule.start_date,
         approved_at=schedule.approved_at,
         items=items,
-        blocking_alerts=_blocking(session, _prescriptions(session, schedule)),
+        # A later check can add an alert to a prescription of an approved schedule.
+        blocking_alerts=_blocking(session, _prescriptions(session, schedule))
+        if with_alerts
+        else [],
     )
 
 
@@ -373,4 +376,4 @@ def read_schedule(schedule_id: int, user: ClinicalUser, session: SessionDep) -> 
     accessible_patient(schedule.patient_id, user, session)
     if user.role is Role.PATIENT and schedule.status != ScheduleStatus.APPROVED:
         raise HTTPException(403, "No access to this schedule")
-    return _schedule_out(session, schedule)
+    return _schedule_out(session, schedule, with_alerts=user.role is Role.DOCTOR)

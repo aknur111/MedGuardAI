@@ -77,8 +77,11 @@ def test_an_accepted_risk_stays_visible_on_the_patient_card(world, alert):
     decide_other = world.propose("doctor_a", "a", "naproxen", 250, 2).json()
     decide(world, "doctor_a", decide_other["alerts"][0]["id"], "cancel")
 
-    for login in ("doctor_a", "patient_a"):
-        card = world.client.get(f"/patients/{world.patient_ids['a']}", headers=world.headers(login))
+    url = f"/patients/{world.patient_ids['a']}"
+    own = world.client.get(url, headers=world.headers("patient_a")).json()
+    assert own["accepted_risks"] == []  # the patient never sees the doctor's alerts
+    for login in ("doctor_a",):
+        card = world.client.get(url, headers=world.headers(login))
         risks = card.json()["accepted_risks"]
         assert [
             (r["drug"], r["level"], r["conflicting"], r["comment"], r["doctor"]) for r in risks
