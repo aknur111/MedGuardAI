@@ -25,8 +25,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
-from ai.eval.notes import DEFAULT_SEED, DEFAULT_SIZE, Gold, Note, make_notes, split
 from app import extraction as ex
+
+from ai.eval.notes import DEFAULT_SEED, DEFAULT_SIZE, Gold, Note, make_notes, split
 
 KINDS = ("medication", "allergy", "condition", "observation")
 TARGET_F1 = 0.80  # FR-17, medicines and allergies
