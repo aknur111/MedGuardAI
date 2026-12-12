@@ -7,7 +7,9 @@ characters), the verdict of the judge model (qwen3:14b, which saw the whole pass
 and a first manual check, made from the quote only. The last column is for a team
 member: `ok` or `unsupported`. The two sentences of alert 98 are now dropped by a check
 added after this run (`docs/explanations.md`, step 6); they stay here for the record. The full passages are in `explanations.json`, written
-by `python -m ai.eval.explanations --seed 2028` next to this file (not committed).
+by `python -m ai.eval.explanations --seed 2028 --out /tmp/explanations` (not committed). The
+command never overwrites this sheet: if it exists, a new one is written as
+`<out>-review-new.md`.
 
 | # | Alert | Sentence | Passage: quote | Judge | First check | Team |
 |---|---|---|---|---|---|---|
