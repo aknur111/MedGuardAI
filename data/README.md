@@ -49,3 +49,15 @@ every hash has a random salt. `backend/tests/test_generator.py` checks this.
 
 The distributions are chosen for testing the safety checks. They do not describe
 the real population of any clinic.
+
+## Knowledge base (MED-29)
+
+`load_knowledge.py` brings the curated rules up to date, loads the rated DDInter 2.0
+interactions between our substances and the openFDA label passages with bge-m3 vectors.
+Run it after the generator and `load_curated_knowledge.py`, with Ollama running:
+
+```bash
+backend/.venv/bin/python data/load_knowledge.py
+```
+
+Sources, licences, level mapping and coverage: [docs/knowledge-base.md](../docs/knowledge-base.md).
