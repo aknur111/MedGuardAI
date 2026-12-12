@@ -1,3 +1,7 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useDoctor } from "@/components/doctor/DoctorContext";
 import type { PatientListItem } from "@/lib/patients";
 import type { EntitiesOut, EntryOut } from "@/lib/visits";
 import Stepper from "./Stepper";
@@ -30,16 +34,20 @@ function Entries({ title, entries }: { title: string; entries: EntryOut[] }) {
   );
 }
 
-// Step 3 starts here; the check of a prescription itself is MED-36.
+// The end of the visit record; «Проверить назначение» opens the check (MED-36).
 export default function DoneStep({
   patient,
+  visitId,
   result,
   onRestart,
 }: {
   patient: PatientListItem;
+  visitId: number;
   result: EntitiesOut;
   onRestart: () => void;
 }) {
+  const router = useRouter();
+  const { setVisit, setChecks } = useDoctor();
   return (
     <section className={`${styles.card} ${styles.done}`} aria-labelledby="done-title">
       <Stepper step={3} />
@@ -56,7 +64,15 @@ export default function DoneStep({
         <button type="button" className={styles.secondary} onClick={onRestart}>
           Новый приём
         </button>
-        <button type="button" className={styles.primary} disabled title="Экран проверки назначения делается в MED-36">
+        <button
+          type="button"
+          className={styles.primary}
+          onClick={() => {
+            setVisit({ id: visitId, patient });
+            setChecks(() => []);
+            router.push("/doctor/prescriptions");
+          }}
+        >
           Проверить назначение
         </button>
       </div>

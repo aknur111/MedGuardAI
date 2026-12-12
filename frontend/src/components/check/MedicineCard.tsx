@@ -1,0 +1,202 @@
+"use client";
+
+import { useState } from "react";
+import { AlertTriangleIcon, PillIcon } from "@/components/icons";
+import { api, ApiError } from "@/lib/api";
+import {
+  columnOf,
+  commentError,
+  doseLine,
+  KIND_LABEL,
+  LEVEL_LABEL,
+  mainAlerts,
+  outcomeOf,
+  regimenLine,
+  sentence,
+  sourceLine,
+  sourceShort,
+  type AlertOut,
+  type Checked,
+} from "@/lib/prescriptions";
+import styles from "./Check.module.css";
+
+function capital(text: string) {
+  return text ? text[0].toUpperCase() + text.slice(1) : text;
+}
+
+// One alert, compact as FR-28 asks: level, the two items, mechanism, the patient factor
+// and the action on two lines, the source with its version and date on a third.
+// «подробнее» shows the whole text and the model's explanation (MED-33).
+function AlertLines({ alert, proposed }: { alert: AlertOut; proposed: string }) {
+  const [open, setOpen] = useState(false);
+  const [explanation, setExplanation] = useState<string | null>(alert.explanation);
+  const [loading, setLoading] = useState(false);
+  const reason = `${sentence(alert.mechanism)} ${sentence(alert.patient_factor)}`;
+  const full = `${reason} → ${alert.recommendation}`;
+
+  async function toggle() {
+    const next = !open;
+    setOpen(next);
+    if (next && !explanation && !loading) {
+      setLoading(true);
+      try {
+        setExplanation((await api.explainAlert(alert.id)).text);
+      } catch {
+        setExplanation("Объяснение сейчас недоступно.");
+      } finally {
+        setLoading(false);
+      }
+    }
+  }
+
+  return (
+    <div className={`${styles.alert} ${styles[`a_${alert.level}`]}`}>
+      <p className={styles.alertHead}>
+        <span className={styles.levelChip}>
+          <AlertTriangleIcon size={11} />
+          {LEVEL_LABEL[alert.level]}
+        </span>
+        <span className={styles.alertItems} title={`${proposed} + ${alert.conflicting} (${KIND_LABEL[alert.kind]})`}>
+          {proposed} + {alert.conflicting}
+          <span className={styles.alertKind}> · {KIND_LABEL[alert.kind]}</span>
+        </span>
+      </p>
+      <p className={`${styles.alertAction} ${open ? "" : styles.oneLine}`} title={open ? undefined : alert.recommendation}>
+        → {alert.recommendation}
+      </p>
+      <p className={`${styles.alertText} ${open ? "" : styles.oneLine}`} title={open ? undefined : full}>
+        {reason}
+      </p>
+      <p className={styles.source}>
+        <span className={styles.sourceText} title={sourceLine(alert)}>
+          {sourceShort(alert)}
+        </span>
+        <button type="button" className={styles.inlineLink} onClick={toggle} aria-expanded={open}>
+          {open ? "свернуть" : "подробнее"}
+        </button>
+      </p>
+      {open && (loading ? <p className={styles.explanation}>Загружаем объяснение…</p> : explanation && <p className={styles.explanation}>{explanation}</p>)}
+    </div>
+  );
+}
+
+export default function MedicineCard({ check, onChanged }: { check: Checked; onChanged: (check: Checked) => void }) {
+  const [accepting, setAccepting] = useState(false);
+  const [comment, setComment] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const column = columnOf(check);
+  const outcome = outcomeOf(check);
+  const dose = doseLine(check);
+  const alerts = mainAlerts(check);
+
+  // Answers every open alert of this medicine, then reloads it from the API.
+  async function decide(action: "accept_risk" | "cancel") {
+    const text = action === "accept_risk" ? comment : "";
+    if (action === "accept_risk") {
+      const problem = commentError(text);
+      setError(problem);
+      if (problem) return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      for (const alert of alerts.filter((a) => a.decision === null)) {
+        try {
+          await api.decideAlert(alert.id, action, action === "accept_risk" ? text.trim() : null);
+        } catch (caught) {
+          // Already answered (409), for example in another tab: the reload shows it.
+          if (!(caught instanceof ApiError && caught.status === 409)) throw caught;
+        }
+      }
+      onChanged({ ...(await api.prescription(check.id)), display: check.display });
+      setAccepting(false);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "Не удалось сохранить решение");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const accepted = alerts.find((a) => a.decision?.action === "accept_risk")?.decision?.comment;
+
+  return (
+    <article className={`${styles.medicine} ${styles[`c_${column}`]} ${outcome === "cancelled" ? styles.cancelled : ""}`}>
+      <div className={styles.medHead}>
+        <span className={styles.medIcon} aria-hidden="true">
+          <PillIcon size={18} />
+        </span>
+        <div>
+          <div className={styles.nameRow}>
+            <h3 className={styles.medName}>{capital(check.display)}</h3>
+            <span className={`${styles.dose} ${styles[`dose_${dose.tone}`]}`}>
+              <span className={styles.doseDot} />
+              {dose.text}
+            </span>
+          </div>
+          <p className={styles.regimen} title={regimenLine(check)}>
+            {regimenLine(check)}
+          </p>
+        </div>
+      </div>
+
+      {alerts.map((alert) => (
+        <AlertLines key={alert.id} alert={alert} proposed={check.display} />
+      ))}
+
+      {alerts.length === 0 && check.summary !== "insufficient_data" && (
+        <p className={styles.clear}>Взаимодействий, аллергий, противопоказаний и дублей не найдено.</p>
+      )}
+      {check.gaps.length > 0 && (
+        <p className={styles.gaps}>Недостаточно данных: {check.gaps.join("; ")}.</p>
+      )}
+
+      {outcome === "open" && !accepting && (
+        <div className={styles.medButtons}>
+          <button type="button" className={styles.outline} onClick={() => setAccepting(true)} disabled={busy}>
+            {column === "caution" ? "С обоснованием…" : "Принять риск…"}
+          </button>
+          <button type="button" className={styles.ghost} onClick={() => decide("cancel")} disabled={busy}>
+            Не назначать
+          </button>
+        </div>
+      )}
+      {accepting && (
+        <form
+          className={styles.acceptForm}
+          onSubmit={(event) => {
+            event.preventDefault();
+            decide("accept_risk");
+          }}
+        >
+          <label className={styles.field}>
+            <span>Почему вы принимаете риск (обязательно)</span>
+            <textarea
+              className={styles.input}
+              rows={2}
+              maxLength={1000}
+              value={comment}
+              onChange={(event) => setComment(event.target.value)}
+              autoFocus
+            />
+          </label>
+          <div className={styles.medButtons}>
+            <button type="button" className={styles.ghost} onClick={() => setAccepting(false)} disabled={busy}>
+              Отмена
+            </button>
+            <button type="submit" className={styles.danger} disabled={busy || !comment.trim()}>
+              {busy ? "Сохраняем…" : "Принять риск"}
+            </button>
+          </div>
+        </form>
+      )}
+      {outcome === "accepted" && <p className={styles.decided}>Риск принят: «{accepted}»</p>}
+      {outcome === "cancelled" && <p className={styles.decidedMuted}>Не назначено</p>}
+      {error && (
+        <p className={styles.errorText} role="alert">
+          {error}
+        </p>
+      )}
+    </article>
+  );
+}

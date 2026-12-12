@@ -161,8 +161,8 @@ export default function VisitFlow() {
     );
   }
 
-  if (step === "done" && result && patient) {
-    return <DoneStep patient={patient} result={result} onRestart={restart} />;
+  if (step === "done" && result && patient && visit) {
+    return <DoneStep patient={patient} visitId={visit.id} result={result} onRestart={restart} />;
   }
 
   return (

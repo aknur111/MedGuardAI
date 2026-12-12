@@ -48,6 +48,8 @@ npm run build   # type check and production build
 | `src/components/Screen.tsx` | Frame of a screen that later tasks fill in |
 | `src/components/doctor` | Doctor home (prototype page 2), patient list (page 3), the shared search in the header |
 | `src/components/visit` | Visit record (prototype page 5) and confirmation of the extracted entities (page 6) |
+| `src/components/check` | Check result (prototype page 7): columns, medicine card with alerts and decisions, medicine search |
+| `src/lib/prescriptions.ts` | Check types, column of a medicine, decisions, texts of an alert, proposal checks |
 | `src/lib/visits.ts` | Visit and extraction types, the note from the form fields, highlighting, the doctor's decisions |
 | `src/lib/patients.ts` | Patient list types (as `GET /patients`), search and status filter with the backend's rules |
 | `src/lib/api.ts` | API client: sign-in, current user, sign-out; later screens add their calls here |
@@ -85,3 +87,15 @@ Edge cases:
 - A medicine added by hand has no substance id yet: the API has no medicine search for the screen to pick from.
 
 Checked against the real API with the synthetic data (`data/generate_synthetic.py`) and a stand-in for the model that answers in the extraction schema. In demo mode the "extraction" only looks for a few known words.
+
+## Check result (MED-36)
+
+`/doctor/prescriptions` («Рецепты»), prototype page 7. Requirements FR-20, FR-21, FR-27 to FR-29, NFR-11.
+
+- **Найти препарат** searches by brand, Russian generic or Latin name (`GET /drugs?q=`, added in the backend branch `MED-36-drug-search-api`), then takes dose, times a day, days and intake conditions. **Проверить** sends `POST /patients/{id}/prescriptions` (linked to the visit when coming from the visit record) and the result appears at once.
+- **Columns:** a medicine goes by its worst alert: critical → «Нельзя», review → «С осторожностью», none → «Можно». A check with missing data is never shown as safe: it goes to «Стоит посмотреть», with the reason. Informational alerts are listed there too and are collapsed (FR-27). An empty column narrows to give the others room.
+- **Each alert** (FR-28): level with colour and text, the two items, the action, mechanism and patient factor, and the source with version and date. Long texts are cut to keep 5 alerts on one 1440 × 900 screen (NFR-11); «подробнее» shows the whole text and the model's explanation (`POST /alerts/{id}/explanation`).
+- **Decisions:** «Принять риск…» needs a comment (the button stays disabled without one, and the backend refuses it too) and answers every open alert of that medicine with `accept_risk`; «Не назначать» answers them with `cancel` (FR-29). Critical medicines stay in their column after a decision, with the comment shown.
+- **Footer:** how many alerts still wait for a decision, back to the visit record, print/PDF; «Составить расписание» is a later task.
+
+Checked against the real API with a synthetic patient (penicillin allergy, gastritis, naproxen): 5 alerts fit without any scrolling; decisions, comments and the audit journal are in the database; `accept_risk` without a comment gets 422.

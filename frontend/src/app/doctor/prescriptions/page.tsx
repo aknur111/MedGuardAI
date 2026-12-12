@@ -1,15 +1,6 @@
-import Screen, { Table } from "@/components/Screen";
+import CheckScreen from "@/components/check/CheckScreen";
 
-export default function DoctorPrescriptions() {
-  return (
-    <Screen title="Рецепты">
-      <Table
-        head={["Дата", "Пациент", "Препарат", "Решение"]}
-        rows={[
-          ["21.10", "Аружан Т.", "Ибупрофен 400 мг", "Можно"],
-          ["21.10", "Данияр К.", "Амоксициллин 500 мг", "С осторожностью"],
-        ]}
-      />
-    </Screen>
-  );
+// Prototype page 7: the result of the safety check (FR-20, FR-27 to FR-29).
+export default function DoctorPrescriptionsPage() {
+  return <CheckScreen />;
 }

@@ -5,8 +5,10 @@
 // NEXT_PUBLIC_USE_MOCKS  "true" (default) answers with fake data, "false" calls the API
 
 import { MOCK_USERS } from "./mock";
+import { mockDecideAlert, mockExplain, mockGetPrescription, mockPropose, mockSearchDrugs } from "./mockChecks";
 import { mockAddVersion, mockCreateVisit, mockDecide, mockExtract, mockHistory, mockListPatients } from "./mockVisits";
 import type { DoctorAppointment, HistoryItem, PatientListItem, PatientOut, PatientStatus } from "./patients";
+import type { DecisionAction, DecisionOut, DrugOut, ExplanationOut, PrescriptionOut, ProposalIn } from "./prescriptions";
 import { isRole, type Role } from "./roles";
 import { clearSession, readSession, replaceToken } from "./session";
 import type { EntitiesOut, EntityIn, ExtractionOut, VisitOut } from "./visits";
@@ -154,4 +156,42 @@ export const api = {
     }
     return request(`/visits/${visitId}/entities`, { method: "POST", body: { entities }, token: token() });
   },
+
+  // GET /drugs (MED-36): medicines by brand, Russian generic or Latin name (FR-20).
+  async searchDrugs(q: string): Promise<DrugOut[]> {
+    if (USE_MOCKS) return mockSearchDrugs(q);
+    return request(`/drugs?${new URLSearchParams({ q, limit: "8" })}`, { token: token() });
+  },
+
+  // POST /patients/{id}/prescriptions: stores the proposal and runs the safety check (FR-21).
+  async propose(patientId: number, body: ProposalIn): Promise<PrescriptionOut> {
+    if (USE_MOCKS) return withStatus(() => mockPropose(patientId, body));
+    return request(`/patients/${patientId}/prescriptions`, { method: "POST", body, token: token() });
+  },
+
+  async prescription(id: number): Promise<PrescriptionOut> {
+    if (USE_MOCKS) return withStatus(() => mockGetPrescription(id));
+    return request(`/prescriptions/${id}`, { token: token() });
+  },
+
+  // POST /alerts/{id}/decision: accept the risk (with a comment, FR-29), change or cancel.
+  async decideAlert(alertId: number, action: DecisionAction, comment: string | null): Promise<DecisionOut> {
+    if (USE_MOCKS) return withStatus(() => mockDecideAlert(alertId, action, comment));
+    return request(`/alerts/${alertId}/decision`, { method: "POST", body: { action, comment }, token: token() });
+  },
+
+  // POST /alerts/{id}/explanation (MED-33): a model-written explanation with sources.
+  async explainAlert(alertId: number): Promise<ExplanationOut> {
+    if (USE_MOCKS) return mockExplain(alertId);
+    return request(`/alerts/${alertId}/explanation`, { method: "POST", token: token() });
+  },
 };
+
+// Demo-mode errors carry a status like the API's.
+async function withStatus<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    throw new ApiError((error as { status?: number }).status ?? 422, (error as Error).message);
+  }
+}
