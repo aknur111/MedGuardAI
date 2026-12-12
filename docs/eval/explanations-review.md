@@ -6,7 +6,7 @@ Every sentence that would be shown to the doctor in the third evaluation run of
 characters), the verdict of the judge model (qwen3:14b, which saw the whole passage)
 and a first manual check, made from the quote only. The last column is the team
 review (12 December 2026, Altynay Yertay): 17 of the 88 shown sentences are `unsupported`,
-one (`check`) needs the full passage. Criterion and reasons are below the table. The two sentences of alert 98 are now dropped by a check
+one (`check`, 82) is undecided, so 19.3 % to 20.5 %. Criterion and reasons are below the table. The two sentences of alert 98 are now dropped by a check
 added after this run (`docs/explanations.md`, step 6); they stay here for the record. The full passages are in `explanations.json`, written
 by `python -m ai.eval.explanations --seed 2028 --out /tmp/explanations` (not committed). The
 command never overwrites this sheet: if it exists, a new one is written as
@@ -126,10 +126,10 @@ correctness alone is not enough; the sentence must be faithful to its quote.
 | 41 | Fragment 0 says "harm the kidneys"; acute renal failure is not in it |
 | 44 | "May be attenuated" became a certain effect (certainty overstatement) |
 | 49 | As 41 |
-| 52 | "In clinical trials" is not in the visible quote (provisional: quote cut) |
-| 56 | As 52 (provisional: quote cut) |
+| 52 | "In clinical trials": the full label sentence says "in pre-clinical studies and in postmarketing", so the claim is wrong |
+| 56 | As 52 |
 | 63 | Fragment 0 says the seizure threshold is lowered; "high doses" is not in it |
-| 64 | "Clinical trials and after marketing" are not in the visible quote (provisional: quote cut) |
+| 64 | "After marketing" is in the label, but "clinical trials" is not: the label says pre-clinical studies |
 | 69 | Valsartan is an ARB, not an ACE inhibitor: wrong drug class |
 | 85 | Being in a CYP3A4 list does not make atorvastatin an inhibitor |
 
@@ -137,11 +137,17 @@ Marked `ok` after discussion: 9 and 14 (apixaban and rivaroxaban are anticoagula
 "other anticoagulants" covers them), 13 (matches the rule text), 86 (faithful; the mixed
 alphabets are a language error, not a faithfulness error).
 
-`check`: 82. The visible quote supports monitoring blood pressure, not kidney function;
-the full passage is needed.
+`check`: 82, left undecided. The quote supports monitoring blood pressure only. The same
+interaction entry of the diclofenac potassium label goes on to monitoring renal function
+(elderly, volume-depleted or renally impaired patients; renal function at the start of
+combined treatment and periodically), so the fragment may support the sentence, but the
+label version used in the run could not be confirmed. The result is therefore given as a
+range: 17 or 18 of 88.
 
-Limitation: quotes here are cut at 150 characters. 52, 56, 64 and 82 must be checked
-against the full passages in `explanations.json` (not committed); some marks may change.
+Quotes here are cut at 150 characters. The run's `explanations.json` was not kept, so 52,
+56, 64 and 82 were checked against the published labels instead (ciprofloxacin: "in
+pre-clinical studies and in postmarketing"; diclofenac potassium: drug interactions
+table).
 
 Faithful wording for four of the sentences, as a target for the next prompt and checks:
 
