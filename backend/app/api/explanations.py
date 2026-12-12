@@ -131,7 +131,14 @@ def retrieve(session: Session, facts: explanation.AlertFacts, embed: explanation
 
 
 def medicine_names(session: Session) -> dict[str, str]:
+    """Every name of our medicines that a sentence may use: Latin, Russian generic and the
+    brands in the database. The evaluation uses the same names (ai/eval/explanations.py)."""
     names = {d.ingredient: d.ingredient for d in session.scalars(select(Drug))}
+    names |= {
+        russian: ingredient
+        for ingredient, russian in explanation.RUSSIAN_NAMES.items()
+        if ingredient in names
+    }
     for name, ingredient in session.execute(
         select(DrugName.name, Drug.ingredient).join(Drug, Drug.id == DrugName.drug_id)
     ):
