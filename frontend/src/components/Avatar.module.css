@@ -1,0 +1,38 @@
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.md {
+  width: 40px;
+  height: 40px;
+  font-size: 13px;
+}
+
+.lg {
+  width: 72px;
+  height: 72px;
+  font-size: 22px;
+}
+
+.xl {
+  width: 88px;
+  height: 88px;
+  border-radius: 24px;
+  font-size: 28px;
+  box-shadow: 0 12px 24px rgba(141, 47, 73, 0.25);
+}
+
+.soft {
+  background: #e8edf5;
+  color: var(--color-ink);
+}
+
+.strong {
+  background: var(--color-primary);
+  color: #fff;
+}

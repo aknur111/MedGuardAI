@@ -15,7 +15,7 @@
 }
 
 .navLink {
-  padding: 8px 14px;
+  padding: 9px 18px;
   border-radius: 999px;
   color: var(--color-muted);
   font-size: 14px;
@@ -30,10 +30,12 @@
   color: var(--color-ink);
 }
 
+/* As in the prototype: the open section is a white pill with the brand colour. */
 .navActive,
 .navActive:hover {
-  background: var(--color-ink);
-  color: #fff;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  box-shadow: var(--shadow-soft);
 }
 
 .right {
@@ -41,30 +43,6 @@
   align-items: center;
   gap: 12px;
   margin-left: auto;
-}
-
-.search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 300px;
-  height: 44px;
-  padding: 0 16px;
-  border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-muted);
-}
-
-.search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: none;
-  outline: none;
-}
-
-.search input:disabled {
-  cursor: not-allowed;
 }
 
 .user {
@@ -124,10 +102,4 @@
 
 .main {
   padding: 8px 32px 40px;
-}
-
-@media (max-width: 1200px) {
-  .search {
-    display: none;
-  }
 }
