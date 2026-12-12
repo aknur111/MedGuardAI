@@ -15,9 +15,12 @@ labels at the appointment), UC-10, UC-11.
 - **Status**, computed in the query, so that the filter and paging work on it:
   - `risk`: a critical alert that no doctor has answered, or a critical risk a doctor
     accepted (it stays in the regimen);
-  - `to_check`: a review-level alert that no doctor has answered, or a patient-reported
-    history entry not yet confirmed by a doctor;
-  - `normal`: none of the above.
+  - `to_check`: a review-level alert that no doctor has answered, a patient-reported
+    history entry not yet confirmed by a doctor, or a check that could not be completed
+    (NFR-04): a prescription checked with missing data (`insufficient_data` or gaps), a
+    medicine or allergy not mapped to a substance, or a diagnosis without an ICD-10 code;
+  - `normal`: none of the above, so "normal" never hides a check that could not be done.
+  - Alerts of a prescription the doctor cancelled no longer count.
 - **Order.** Risk first, then to check, then normal, each by name.
 - **Answer.** `{total, items: [{id, full_name, birth_date, sex, status, next_appointment}]}`;
   `next_appointment` is the next booked slot with a doctor of the clinic.
@@ -41,6 +44,9 @@ adds the FR-06 acceptance test for it on synthetic data.
 - status for an open, an accepted and a changed critical alert, an open review alert and
   an unconfirmed patient entry; confirming the entry makes the patient normal; filter and
   order; an unknown status gives 422;
+- `to_check` for an unmapped medicine, an unmapped allergy, a diagnosis without a code and
+  a prescription checked with missing data; withdrawn entries do not count; cancelling a
+  prescription takes the patient out of `risk`;
 - the list is journalled once without patient ids; paging;
 - **10,000 patients: search and the status filter each answer in under a second**
   (FR-13 acceptance);
