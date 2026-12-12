@@ -1,0 +1,148 @@
+// A small client for the MedGuard API (backend/app/api). Only sign-in is wired
+// for now; the screens of later tasks add their calls here.
+//
+// NEXT_PUBLIC_API_URL  where the API runs (default http://127.0.0.1:8000)
+// NEXT_PUBLIC_USE_MOCKS  "true" (default) answers with fake data, "false" calls the API
+
+import { MOCK_USERS } from "./mock";
+import { mockAddVersion, mockCreateVisit, mockDecide, mockExtract, mockHistory, mockListPatients } from "./mockVisits";
+import type { PatientListItem, PatientStatus } from "./patients";
+import { isRole, type Role } from "./roles";
+import { clearSession, readSession, replaceToken } from "./session";
+import type { EntitiesOut, EntityIn, ExtractionOut, HistoryItem, VisitOut } from "./visits";
+
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
+export const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS !== "false";
+
+// The backend refreshes the session token on each call (app/api/deps.py).
+const SESSION_HEADER = "X-Session-Token";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export type TokenOut = { access_token: string; token_type: string; role: Role };
+export type UserOut = { id: number; login: string; role: Role; patient_id: number | null };
+
+type Options = { method?: "GET" | "POST"; body?: unknown; token?: string };
+
+export async function request<T>(path: string, { method = "GET", body, token }: Options = {}): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "Сервер недоступен. Проверьте, что backend запущен.");
+  }
+
+  const refreshed = response.headers.get(SESSION_HEADER);
+  if (refreshed) replaceToken(refreshed);
+
+  if (!response.ok) {
+    let detail = response.statusText;
+    try {
+      const data = (await response.json()) as { detail?: unknown };
+      if (typeof data.detail === "string") detail = data.detail;
+    } catch {
+      // The body was not JSON; keep the status text.
+    }
+    // An expired or revoked session: the role layout sends the user to sign in again.
+    if (response.status === 401 && token) clearSession();
+    throw new ApiError(response.status, detail);
+  }
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+// The token of the signed-in user, for the calls of the screens.
+function token(): string {
+  const session = readSession();
+  if (!session) throw new ApiError(401, "Войдите снова");
+  return session.token;
+}
+
+function wait(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export const api = {
+  async login(login: string, password: string, mockRole: Role): Promise<TokenOut> {
+    if (USE_MOCKS) {
+      await wait(300);
+      return { access_token: `mock-${mockRole}`, token_type: "bearer", role: mockRole };
+    }
+    const token = await request<TokenOut>("/auth/login", { method: "POST", body: { login, password } });
+    if (!isRole(token.role)) throw new ApiError(500, "Неизвестная роль в ответе сервера");
+    return token;
+  },
+
+  async me(token: string): Promise<UserOut> {
+    if (USE_MOCKS) {
+      const role = token.replace("mock-", "") as Role;
+      return { id: 1, login: MOCK_USERS[role]?.login ?? "user", role, patient_id: null };
+    }
+    return request<UserOut>("/auth/me", { token });
+  },
+
+  async logout(token: string): Promise<void> {
+    if (USE_MOCKS) return;
+    await request<void>("/auth/logout", { method: "POST", token });
+  },
+
+  // GET /patients (MED-41): the doctor's patients, search by name and status.
+  async listPatients(q = "", status?: PatientStatus): Promise<{ total: number; items: PatientListItem[] }> {
+    if (USE_MOCKS) return mockListPatients(q);
+    const params = new URLSearchParams({ q, limit: "50" });
+    if (status) params.set("status", status);
+    return request(`/patients?${params}`, { token: token() });
+  },
+
+  // GET /patients/{id}/history (MED-45): every entry with its source label.
+  async patientHistory(patientId: number): Promise<HistoryItem[]> {
+    if (USE_MOCKS) return mockHistory(patientId);
+    return request(`/patients/${patientId}/history`, { token: token() });
+  },
+
+  // POST /patients/{id}/visits (MED-44): a new visit with its free-text note.
+  async createVisit(patientId: number, note: string): Promise<VisitOut> {
+    if (USE_MOCKS) return mockCreateVisit(patientId, note);
+    return request(`/patients/${patientId}/visits`, { method: "POST", body: { note }, token: token() });
+  },
+
+  // POST /visits/{id}/versions: an edited note; earlier texts are kept.
+  async addVersion(visitId: number, note: string): Promise<VisitOut> {
+    if (USE_MOCKS) return mockAddVersion(visitId, note);
+    return request(`/visits/${visitId}/versions`, { method: "POST", body: { note }, token: token() });
+  },
+
+  // POST /visits/{id}/extract (MED-34): suggestions from the local model, never applied.
+  async extract(visitId: number): Promise<ExtractionOut> {
+    if (USE_MOCKS) return mockExtract(visitId);
+    return request(`/visits/${visitId}/extract`, { method: "POST", token: token() });
+  },
+
+  // POST /visits/{id}/entities: the doctor's decision on each suggestion (FR-18).
+  async decideEntities(visitId: number, entities: EntityIn[]): Promise<EntitiesOut> {
+    if (USE_MOCKS) {
+      try {
+        return await mockDecide(visitId, entities);
+      } catch (error) {
+        const status = (error as { status?: number }).status ?? 422;
+        throw new ApiError(status, (error as Error).message);
+      }
+    }
+    return request(`/visits/${visitId}/entities`, { method: "POST", body: { entities }, token: token() });
+  },
+};

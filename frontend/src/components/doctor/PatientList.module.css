@@ -1,0 +1,267 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.title {
+  font-size: 32px;
+  font-weight: 800;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(360px, 1fr);
+  gap: 24px;
+  align-items: stretch;
+}
+
+/* List */
+.listCard {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 190px);
+  min-height: 520px;
+  padding: 22px 20px;
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 18px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.filter {
+  padding: 9px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: var(--color-ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.filter:hover {
+  background: #e3e8f0;
+}
+
+.filterActive,
+.filterActive:hover {
+  background: var(--color-ink);
+  color: #fff;
+}
+
+.count {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.head,
+.row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 90px 150px;
+  align-items: center;
+  gap: 16px;
+}
+
+.head {
+  padding: 16px 20px 8px;
+  color: var(--color-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.center {
+  text-align: center;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.row {
+  width: 100%;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: #f4f7fb;
+}
+
+.rowActive,
+.rowActive:hover {
+  background: #e4ecf8;
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.meta {
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.time {
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: auto;
+  color: var(--color-muted);
+}
+
+.empty p {
+  margin: 0;
+}
+
+.reset {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Preview */
+.preview {
+  display: flex;
+  height: calc(100vh - 190px);
+  min-height: 520px;
+  flex-direction: column;
+  gap: 16px;
+  padding: 30px 30px 26px;
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.previewHead {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.previewName {
+  font-family: var(--font-body), sans-serif;
+  font-size: 25px;
+  font-weight: 800;
+}
+
+.previewEmpty {
+  margin: auto;
+  color: var(--color-muted);
+}
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 4px 0 0;
+}
+
+.sectionLabel {
+  color: var(--color-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sectionValue {
+  margin: 3px 0 0;
+  color: var(--color-ink);
+  font-size: 14.5px;
+}
+
+.danger {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.note {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-info-soft);
+  color: #2c4a7a;
+  font-size: 13.5px;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: auto;
+}
+
+.dark,
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 52px;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.dark {
+  background: var(--color-ink);
+}
+
+.dark:disabled {
+  opacity: 0.8;
+  cursor: not-allowed;
+}
+
+.primary {
+  background: var(--color-primary);
+}
+
+.primary:hover {
+  background: var(--color-primary-hover);
+}
