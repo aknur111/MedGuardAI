@@ -75,8 +75,21 @@ allergy. The example of the last rule is a phrase of test note N027, and the tes
 had been seen, so the test set is no longer held-out for the current prompt. Its second
 run (F1 0.98 medication, 1.00 allergy, 0.99 condition, 0.95 observation;
 `docs/eval/extraction-test-rerun.md`) only shows that the rules work on the notes they
-were written from. A held-out figure for the current prompt needs new notes from another
-seed, which is planned with the next model run.
+were written from. The held-out figure for the current
+prompt comes from 80 new test notes of seed 2031, run once on the demo laptop (Apple M4,
+16 GB) on 12 December 2026 (`docs/eval/extraction-seed2031.md`):
+
+| Kind | Precision | Recall | F1 |
+|---|---|---|---|
+| medication | 1.00 | 0.94 | 0.97 |
+| allergy | 1.00 | 1.00 | 1.00 |
+| condition | 0.97 | 0.98 | 0.97 |
+| observation | 1.00 | 0.88 | 0.93 |
+
+All answers validated; latency per note median 9.1 s, p95 13.8 s. FR-17 is met. The new rules
+hold on unseen notes (condition precision 0.70 to 0.97, all allergies found), but medicine
+recall fell from 0.99 to 0.94: ten medicines were missed once each (among them Диротон,
+Верошпирон, Омез, Метформин). This is the next thing to fix in the prompt.
 
 What remains: blood pressure and pulse are now missed 10 times (observation recall
 0.92), and five medicines were missed once each. Both stay suggestions the doctor can
