@@ -44,7 +44,9 @@ ollama pull bge-m3
 
 **Linux.** Either install Ollama natively, or run `docker run -d -p 127.0.0.1:11434:11434 -v ollama:/root/.ollama --name ollama ollama/ollama` and pull the same models with `docker exec ollama ollama pull ...`.
 
-Settings read by `ai/llm/client.py`: `OLLAMA_URL` (default `http://127.0.0.1:11434`), `LLM_MODEL`, `EMBED_MODEL`.
+Settings read by `ai/llm/client.py`: `OLLAMA_URL` (default `http://127.0.0.1:11434`), `LLM_MODEL`, `EMBED_MODEL`, `OLLAMA_KEEP_ALIVE` (default `30m`: how long the model stays loaded after a call, so the cold start does not come back after a few idle minutes) and `OLLAMA_ALLOWED_HOSTS`.
+
+The client only talks to this machine (NFR-08). It ignores `HTTP_PROXY` and similar settings, and it refuses an `OLLAMA_URL` whose host is not `127.0.0.1`, `localhost`, `::1` or `host.docker.internal`. Add a host to `OLLAMA_ALLOWED_HOSTS` (comma-separated) only for a setup where that host is still local, such as a Compose service. An answer with status 200 that is not a JSON object, or that carries an `error`, is a `ModelError`.
 
 ## Measuring
 
