@@ -2,12 +2,15 @@
 
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select
 
 from app import explanation as xp
 from app.extraction import ModelUnavailable
+
+REPOSITORY = Path(__file__).resolve().parents[2]
 
 WARFARIN_IBUPROFEN = xp.AlertFacts(
     kind="interaction",
@@ -572,3 +575,134 @@ def test_avoiding_the_pair_is_allowed_when_the_quote_says_so(quote):
 
     assert result.sentences[0].problem is None
     assert result.text == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Следует отменить кларитромицин при приёме омепразола.",
+        "Прекратите приём омепразола на время лечения кларитромицином.",
+        "Омепразол не принимают вместе с кларитромицином.",
+    ],
+)
+def test_other_instructions_to_stop_need_a_quote_that_says_so(text):
+    """Review of #32: the alert-98 check missed these wordings."""
+    pointer = (
+        "Refer to the Contraindications section of the prescribing information for "
+        "clarithromycin and amoxicillin, when administered in combination with omeprazole"
+    )
+    names = {**NAMES, "кларитромицин": "clarithromycin", "clarithromycin": "clarithromycin"}
+    result = xp.explain(
+        OMEPRAZOLE_CLARITHROMYCIN,
+        [CLARITHROMYCIN_LABEL],
+        answering({"sentences": [sentence(text, quote=pointer)]}),
+        names=names,
+    )
+
+    assert "tells to avoid" in result.sentences[0].problem
+    assert result.mode == "fallback"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Клинически значимого взаимодействия нет.",
+        "Взаимодействие варфарина и ибупрофена незначимо.",
+        "Варфарин не взаимодействует с ибупрофеном.",
+        "Нет клинически значимого влияния на варфарин.",
+    ],
+)
+def test_a_sentence_denying_the_interaction_is_dropped(text):
+    result = explain(answering({"sentences": [sentence(text)]}))
+
+    assert result.sentences[0].problem == "says the combination is safe"
+    assert result.mode == "fallback"
+
+
+@pytest.mark.parametrize("kind", ["allergy", "contraindication", "dose", "duplication"])
+def test_only_interactions_are_explained(kind):
+    alert = xp.AlertFacts(
+        kind=kind,
+        level="critical",
+        proposed="amoxicillin",
+        conflicting="penicillin",
+        other=None,
+        mechanism="The patient is allergic to penicillins.",
+        recommendation="Do not prescribe amoxicillin.",
+    )
+    chat = answering({"sentences": [sentence("Аллергия на пенициллины.")]})
+
+    result = xp.explain(alert, [LABEL], chat, names=NAMES)
+
+    assert result.mode == "fallback" and result.text == alert.rule_text
+    assert chat.calls == []  # the model is not asked
+
+
+@pytest.mark.parametrize(
+    ("text", "words", "expected"),
+    [
+        ("Carbamazepine induces CYP3A4.", ("arb",), False),
+        ("ARBs and NSAIDs reduce renal function.", ("arb",), True),
+        ("Nystatin oral suspension.", ("statin",), False),
+        ("Statins may increase INR.", ("statin",), True),
+        ("other anticoagulants", ("anticoagulant",), True),
+        ("Use with a proton pump inhibitor (PPI).", ("ppi",), True),
+        ("Clopidogrel is a prodrug.", ("ppi",), False),
+    ],
+)
+def test_group_words_are_matched_as_whole_words(text, words, expected):
+    assert xp.names_any(text, words) is expected
+
+
+def test_the_api_filter_knows_the_russian_names_of_the_evaluation(monkeypatch):
+    monkeypatch.syspath_prepend(str(REPOSITORY))
+    from ai.eval.notes import RU_GENERIC
+
+    assert xp.RUSSIAN_NAMES == RU_GENERIC
+
+
+def test_the_api_drops_a_sentence_naming_another_medicine_in_russian(world):
+    from app.api import explanations as api
+
+    with world.session() as session:
+        names = api.medicine_names(session)
+
+    assert names["кларитромицин"] == "clarithromycin" and names["омепразол"] == "omeprazole"
+
+
+def test_embeddings_ignore_proxy_settings_and_stay_local(monkeypatch):
+    import httpx
+
+    made = []
+    real = httpx.Client
+
+    def client(**kwargs):
+        made.append(kwargs)
+        return real(
+            **kwargs,
+            transport=httpx.MockTransport(
+                lambda r: httpx.Response(200, json={"embeddings": [[0.1], [0.2]]})
+            ),
+        )
+
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.example:3128")
+    monkeypatch.setattr(xp.httpx, "Client", client)
+
+    assert xp.ollama_embed("http://127.0.0.1:11434", "bge-m3")(["a", "b"]) == [[0.1], [0.2]]
+    assert made[0]["trust_env"] is False
+    with pytest.raises(ModelUnavailable, match="not local"):
+        xp.ollama_embed("https://embed.example.com", "bge-m3")(["a"])
+
+
+def test_the_evaluation_never_overwrites_the_review_sheet(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(REPOSITORY))
+    from ai.eval.explanations import write_review
+
+    sheet = tmp_path / "explanations-review.md"
+    sheet.write_text("| team marks |", encoding="utf-8")
+
+    written = write_review(tmp_path / "explanations", "new sheet")
+
+    assert sheet.read_text(encoding="utf-8") == "| team marks |"
+    assert written.name == "explanations-review-new.md"
+    assert written.read_text(encoding="utf-8") == "new sheet"
