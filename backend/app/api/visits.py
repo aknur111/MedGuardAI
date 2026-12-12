@@ -21,6 +21,7 @@ from app.models import (
     AppointmentStatus,
     Doctor,
     Drug,
+    EntitySuggestion,
     EntryKind,
     EntrySource,
     EntryStatus,
@@ -263,6 +264,8 @@ class EntityIn(BaseModel):
     code: str | None = Field(default=None, pattern=r"^[A-Z][0-9]{2}(\.[0-9]{1,2})?$")
     drug_id: int | None = None
     details: str | None = Field(default=None, max_length=2000)
+    # The model suggestion this answers (POST /visits/{id}/extract), if any (MED-34).
+    suggestion_id: int | None = None
 
     @field_validator("title")
     @classmethod
@@ -302,6 +305,28 @@ def decide_entities(
     known = set(session.scalars(select(Drug.id).where(Drug.id.in_(wanted))))
     if wanted - known:
         raise HTTPException(422, "Unknown medicine")
+    answered = [item.suggestion_id for item in body.entities if item.suggestion_id is not None]
+    suggestions = {
+        row.id: row
+        for row in session.scalars(
+            select(EntitySuggestion).where(EntitySuggestion.id.in_(answered)).with_for_update()
+        )
+    }
+    if len(set(answered)) != len(answered) or any(
+        suggestion_id not in suggestions
+        or suggestions[suggestion_id].visit_id != visit.id
+        or suggestions[suggestion_id].decision != "pending"
+        for suggestion_id in answered
+    ):
+        raise HTTPException(422, "A suggestion is unknown, of another visit or already answered")
+    if suggestions:
+        # The same row lock as a new version takes, so the note cannot change in between.
+        session.execute(select(Visit.id).where(Visit.id == visit.id).with_for_update())
+        latest = _versions(session, visit.id)[-1].version
+        if any(row.visit_version != latest for row in suggestions.values()):
+            raise HTTPException(
+                409, "A suggestion was made for an earlier version of the note; extract again"
+            )
 
     active = list(
         session.scalars(
@@ -315,6 +340,9 @@ def decide_entities(
     existing: list[HistoryEntry] = []
     rejected = 0
     for item in body.entities:
+        suggestion = suggestions.get(item.suggestion_id)
+        if suggestion is not None:
+            suggestion.decision = item.verdict.value
         if item.verdict == Verdict.REJECT:
             rejected += 1
             audit.record(session, user, "reject_entity", object_type="visit", object_id=visit.id)
@@ -339,6 +367,8 @@ def decide_entities(
             saved.append(entry)
         else:
             existing.append(entry)
+        if suggestion is not None:
+            suggestion.history_entry_id = entry.id
         audit.record(
             session,
             user,

@@ -30,6 +30,7 @@ MATRIX = {
     ("get", "/visits/{visit_id}"): {"doctor_a"},
     ("post", "/visits/{visit_id}/versions"): {"doctor_a"},
     ("post", "/visits/{visit_id}/entities"): {"doctor_a"},
+    ("post", "/visits/{visit_id}/extract"): {"doctor_a"},
     ("post", "/patients/{patient_id}/schedules"): {"doctor_a"},
     # The approved schedule of patient A.
     ("get", "/schedules/{schedule_id}"): {"doctor_a", "patient_a"},
