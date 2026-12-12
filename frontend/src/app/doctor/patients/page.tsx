@@ -1,13 +1,6 @@
-import Screen, { Table } from "@/components/Screen";
-import { MOCK_PATIENTS } from "@/lib/mock";
+import PatientList from "@/components/doctor/PatientList";
 
-export default function DoctorPatients() {
-  return (
-    <Screen title="Пациенты" task="MED-27">
-      <Table
-        head={["Пациент", "Возраст", "Заметка", "Статус"]}
-        rows={MOCK_PATIENTS.map((p) => [p.name, p.age, p.note, p.status])}
-      />
-    </Screen>
-  );
+// Prototype page 3: the patient list with search and status filter (FR-13).
+export default function DoctorPatientsPage() {
+  return <PatientList />;
 }

@@ -1,10 +1,6 @@
-import Screen, { Table } from "@/components/Screen";
-import { MOCK_DAY } from "@/lib/mock";
+import DoctorHome from "@/components/doctor/DoctorHome";
 
-export default function DoctorHome() {
-  return (
-    <Screen title="Добрый день" task="MED-27">
-      <Table head={["Время", "Пациент", "Причина"]} rows={MOCK_DAY.map((v) => [v.time, v.patient, v.reason])} />
-    </Screen>
-  );
+// Prototype page 2: the next patient, the sections and the day by the hour (FR-12).
+export default function DoctorHomePage() {
+  return <DoctorHome />;
 }
