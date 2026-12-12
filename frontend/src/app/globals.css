@@ -1,0 +1,92 @@
+/* Colour tokens taken from the UI prototype (prototype/MedGuard_UI_prototype.pdf). */
+:root {
+  --color-primary: #8d2f49;
+  --color-primary-hover: #74253c;
+  --color-primary-soft: #f5e8ec;
+  --color-ink: #1b2235;
+  --color-text: #2b3245;
+  --color-muted: #6b7385;
+  --color-bg: #ecf1f7;
+  --color-hero: #d9e6f9;
+  --color-hero-grid: #c9d9f2;
+  --color-surface: #ffffff;
+  --color-selected: #dce7fe;
+  --color-border: #dde3ec;
+  --color-border-strong: #c7cfdc;
+  --color-focus: #4a74d9;
+
+  /* Levels of the safety check: can, with caution, must not, worth a look. */
+  --color-ok: #2f9e7a;
+  --color-ok-soft: #e3f4ee;
+  --color-caution: #d99a1e;
+  --color-caution-soft: #fdf3dd;
+  --color-danger: #d23f45;
+  --color-danger-soft: #fbe7e8;
+  --color-info: #3f78d6;
+  --color-info-soft: #e5eefc;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --shadow-card: 0 12px 32px rgba(27, 34, 53, 0.08);
+  --shadow-soft: 0 2px 8px rgba(27, 34, 53, 0.06);
+
+  --font-body: "Golos Text Variable";
+  --font-display: "Unbounded Variable";
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body), system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-display), var(--font-body), sans-serif;
+  letter-spacing: -0.01em;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
