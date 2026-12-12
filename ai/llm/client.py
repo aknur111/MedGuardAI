@@ -16,14 +16,37 @@ import os
 import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 import httpx
 
 DEFAULT_URL = "http://127.0.0.1:11434"
+# Hosts that keep the note on this machine: the loopback names, and the Mac host as seen
+# from a Docker container (docs/llm/MED-28-local-model.md). OLLAMA_ALLOWED_HOSTS adds
+# more, comma-separated, for a deliberate setup such as a Compose service name.
+LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "host.docker.internal"})
+# How long the server keeps the model loaded after a call. Ollama's default is five
+# minutes, after which the next call pays the cold start again (seconds, in the demo).
+DEFAULT_KEEP_ALIVE = "30m"
 
 
 class ModelError(RuntimeError):
     """The model server could not be reached or gave an unusable answer."""
+
+
+def allowed_hosts() -> frozenset[str]:
+    extra = os.environ.get("OLLAMA_ALLOWED_HOSTS", "")
+    return LOCAL_HOSTS | {host.strip().lower() for host in extra.split(",") if host.strip()}
+
+
+def check_local_url(url: str) -> None:
+    """Refuse a model URL outside this machine, so a note is never sent elsewhere (NFR-08)."""
+    host = (urlsplit(url).hostname or "").lower()
+    if host not in allowed_hosts():
+        raise ModelError(
+            f"OLLAMA_URL host {host or '(none)'!r} is not local. Visit notes must stay on "
+            "this machine (NFR-08); add the host to OLLAMA_ALLOWED_HOSTS only if it is."
+        )
 
 
 @dataclass(frozen=True)
@@ -84,14 +107,23 @@ class OllamaModel:
     model: str = field(default_factory=lambda: os.environ.get("LLM_MODEL", "qwen3.5:4b"))
     embed_model: str = field(default_factory=lambda: os.environ.get("EMBED_MODEL", "bge-m3"))
     url: str = field(default_factory=lambda: os.environ.get("OLLAMA_URL", DEFAULT_URL))
+    keep_alive: str = field(
+        default_factory=lambda: os.environ.get("OLLAMA_KEEP_ALIVE", DEFAULT_KEEP_ALIVE)
+    )
     timeout_seconds: float = 120.0
     # Context window asked from the server. Small enough for a 16 GB laptop (NFR-18).
     context_tokens: int = 4096
     transport: httpx.BaseTransport | None = None
 
     def _client(self) -> httpx.Client:
+        check_local_url(self.url)
+        # trust_env=False: HTTP_PROXY and similar settings would send the note to a proxy,
+        # even for 127.0.0.1 when NO_PROXY is not set (NFR-08).
         return httpx.Client(
-            base_url=self.url, timeout=self.timeout_seconds, transport=self.transport
+            base_url=self.url,
+            timeout=self.timeout_seconds,
+            transport=self.transport,
+            trust_env=False,
         )
 
     def _post(self, path: str, body: dict) -> dict:
@@ -102,7 +134,15 @@ class OllamaModel:
             raise ModelError(f"Ollama is not reachable at {self.url}: {error}") from error
         if response.status_code != 200:
             raise ModelError(f"Ollama answered {response.status_code}: {response.text[:300]}")
-        return response.json()
+        try:
+            data = response.json()
+        except ValueError as error:
+            raise ModelError(f"Ollama did not answer with JSON: {response.text[:300]}") from error
+        if not isinstance(data, dict):
+            raise ModelError(f"Ollama gave an unexpected answer: {response.text[:300]}")
+        if data.get("error"):
+            raise ModelError(f"Ollama reported an error: {str(data['error'])[:300]}")
+        return data
 
     def chat(
         self,
@@ -119,6 +159,7 @@ class OllamaModel:
             "model": self.model,
             "messages": messages,
             "stream": False,
+            "keep_alive": self.keep_alive,
             # Thinking models would spend the time budget on hidden reasoning.
             "think": False,
             "options": {
@@ -146,7 +187,10 @@ class OllamaModel:
 
     def embed(self, texts: list[str]) -> Embedding:
         started = time.perf_counter()
-        data = self._post("/api/embed", {"model": self.embed_model, "input": texts})
+        data = self._post(
+            "/api/embed",
+            {"model": self.embed_model, "input": texts, "keep_alive": self.keep_alive},
+        )
         return Embedding(
             vectors=data.get("embeddings", []),
             model=data.get("model", self.embed_model),
@@ -159,11 +203,14 @@ class OllamaModel:
                 response = client.get("/api/tags")
         except httpx.HTTPError as error:
             raise ModelError(f"Ollama is not reachable at {self.url}: {error}") from error
-        return sorted(item["name"] for item in response.json().get("models", []))
+        try:
+            return sorted(item["name"] for item in response.json().get("models", []))
+        except (ValueError, AttributeError, KeyError, TypeError) as error:
+            raise ModelError(f"Ollama gave an unexpected model list: {error}") from error
 
     def server_version(self) -> str:
         try:
             with self._client() as client:
                 return client.get("/api/version").json().get("version", "unknown")
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError, AttributeError, ModelError):
             return "unknown"
