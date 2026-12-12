@@ -5,9 +5,11 @@
 // NEXT_PUBLIC_USE_MOCKS  "true" (default) answers with fake data, "false" calls the API
 
 import { MOCK_USERS } from "./mock";
+import { mockAddVersion, mockCreateVisit, mockDecide, mockExtract, mockHistory, mockListPatients } from "./mockVisits";
 import type { DoctorAppointment, HistoryItem, PatientListItem, PatientOut, PatientStatus } from "./patients";
 import { isRole, type Role } from "./roles";
 import { clearSession, readSession, replaceToken } from "./session";
+import type { EntitiesOut, EntityIn, ExtractionOut, VisitOut } from "./visits";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 export const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS !== "false";
@@ -99,10 +101,9 @@ export const api = {
     await request<void>("/auth/logout", { method: "POST", token });
   },
 
-  // The calls below are for the API mode; in demo mode the screens use lib/doctorData.
-
   // GET /patients (MED-41): the doctor's patients, search by name and status.
   async listPatients(q = "", status?: PatientStatus): Promise<{ total: number; items: PatientListItem[] }> {
+    if (USE_MOCKS) return mockListPatients(q);
     const params = new URLSearchParams({ q, limit: "50" });
     if (status) params.set("status", status);
     return request(`/patients?${params}`, { token: token() });
@@ -112,13 +113,45 @@ export const api = {
     return request(`/patients/${patientId}`, { token: token() });
   },
 
-  // GET /patients/{id}/history (MED-45): every entry with its source label.
-  async patientHistory(patientId: number): Promise<HistoryItem[]> {
-    return request(`/patients/${patientId}/history`, { token: token() });
-  },
-
   // GET /appointments (MED-47): the doctor's booked slots for a day or a week.
   async doctorAppointments(day: string, days = 1): Promise<DoctorAppointment[]> {
     return request(`/appointments?${new URLSearchParams({ day, days: String(days) })}`, { token: token() });
+  },
+
+  // GET /patients/{id}/history (MED-45): every entry with its source label.
+  async patientHistory(patientId: number): Promise<HistoryItem[]> {
+    if (USE_MOCKS) return mockHistory(patientId);
+    return request(`/patients/${patientId}/history`, { token: token() });
+  },
+
+  // POST /patients/{id}/visits (MED-44): a new visit with its free-text note.
+  async createVisit(patientId: number, note: string): Promise<VisitOut> {
+    if (USE_MOCKS) return mockCreateVisit(patientId, note);
+    return request(`/patients/${patientId}/visits`, { method: "POST", body: { note }, token: token() });
+  },
+
+  // POST /visits/{id}/versions: an edited note; earlier texts are kept.
+  async addVersion(visitId: number, note: string): Promise<VisitOut> {
+    if (USE_MOCKS) return mockAddVersion(visitId, note);
+    return request(`/visits/${visitId}/versions`, { method: "POST", body: { note }, token: token() });
+  },
+
+  // POST /visits/{id}/extract (MED-34): suggestions from the local model, never applied.
+  async extract(visitId: number): Promise<ExtractionOut> {
+    if (USE_MOCKS) return mockExtract(visitId);
+    return request(`/visits/${visitId}/extract`, { method: "POST", token: token() });
+  },
+
+  // POST /visits/{id}/entities: the doctor's decision on each suggestion (FR-18).
+  async decideEntities(visitId: number, entities: EntityIn[]): Promise<EntitiesOut> {
+    if (USE_MOCKS) {
+      try {
+        return await mockDecide(visitId, entities);
+      } catch (error) {
+        const status = (error as { status?: number }).status ?? 422;
+        throw new ApiError(status, (error as Error).message);
+      }
+    }
+    return request(`/visits/${visitId}/entities`, { method: "POST", body: { entities }, token: token() });
   },
 };

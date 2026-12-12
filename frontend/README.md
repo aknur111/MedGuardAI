@@ -47,6 +47,8 @@ npm run build   # type check and production build
 | `src/components/RoleShell.tsx` | Header, navigation of the role, user and sign-out |
 | `src/components/Screen.tsx` | Frame of a screen that later tasks fill in |
 | `src/components/doctor` | Doctor home (prototype page 2), patient list (page 3), the shared search in the header |
+| `src/components/visit` | Visit record (prototype page 5) and confirmation of the extracted entities (page 6) |
+| `src/lib/visits.ts` | Visit and extraction types, the note from the form fields, highlighting, the doctor's decisions |
 | `src/lib/patients.ts` | Patient list types (as `GET /patients`), search and status filter with the backend's rules |
 | `src/lib/api.ts` | API client: sign-in, current user, sign-out; later screens add their calls here |
 | `src/lib/session.ts` | The session in browser storage ("Remember me" keeps it after the tab is closed) |
@@ -67,3 +69,19 @@ The backend refreshes the token in the `X-Session-Token` response header; the AP
 - **Home** (`/doctor`): the next patient with allergies, chronic conditions and medicines, the four sections and the day by the hour (FR-12). A click on an appointment opens that patient in the list.
 - **Patients** (`/doctor/patients`): search by name in the header and the filter Все / Риск / Проверить / Норма (FR-13), with a preview card. The search follows the backend: every word must be in the name, case and ё/е do not matter; the list is ordered risk, to check, normal, then by name.
 - The search in the header works on every doctor screen: Enter opens the patient list with the query.
+
+## Visit record (MED-35)
+
+`/doctor/visit`, prototype pages 5 and 6. Requirements FR-16, FR-17, FR-18.
+
+1. **Запись.** The doctor picks the patient (preselected from the home or patient list), writes complaints, vital signs, the examination and the diagnosis. The backend keeps one free-text note (up to 5,000 characters), so the fields become labelled sections of it. The patient's active history is shown on the right (`GET /patients/{id}/history`).
+2. **Разобрать запись** saves the note (`POST /patients/{id}/visits`, or `POST /visits/{id}/versions` after a change) and asks the local model for suggestions (`POST /visits/{id}/extract`), with a loading state.
+3. **Подтверждение.** The found entities are marked in the text; each one must be confirmed, changed or removed. Medicines and allergies that could not be matched to a substance are marked «не распознан» (FR-19). Negated mentions are listed as not used. Entities can be added by hand, which is also the way to go when the model is unavailable.
+4. **Подтвердить и проверить** stays disabled until every suggestion is decided, and only then sends all decisions to `POST /visits/{id}/entities` (rejected ones too, so that the backend records them). **Nothing unconfirmed reaches the history or the check** (FR-18).
+
+Edge cases:
+- If the note was changed elsewhere after the extraction, the backend answers 409; the screen asks to analyse again and stores the text on screen as the newest version.
+- Renaming a medicine while editing drops the matched substance (it becomes «не распознан»); changing only the dose keeps it.
+- A medicine added by hand has no substance id yet: the API has no medicine search for the screen to pick from.
+
+Checked against the real API with the synthetic data (`data/generate_synthetic.py`) and a stand-in for the model that answers in the extraction schema. In demo mode the "extraction" only looks for a few known words.

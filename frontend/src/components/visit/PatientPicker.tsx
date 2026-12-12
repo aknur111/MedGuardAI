@@ -1,0 +1,125 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Avatar from "@/components/Avatar";
+import { api, ApiError } from "@/lib/api";
+import type { PatientListItem } from "@/lib/patients";
+
+// Namesakes are common; the birth date tells them apart.
+function born(birthDate: string) {
+  const [y, m, d] = birthDate.split("-");
+  return `${d}.${m}.${y}`;
+}
+import styles from "./Visit.module.css";
+
+// The patient of the visit: preselected from the home or patient list, or found here.
+export default function PatientPicker({
+  patient,
+  preferredId,
+  onChange,
+  locked,
+}: {
+  patient: PatientListItem | null;
+  preferredId: number | null;
+  onChange: (patient: PatientListItem) => void;
+  locked: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<PatientListItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  // Pick the patient chosen on another screen, if the API knows them.
+  useEffect(() => {
+    if (patient) return;
+    let cancelled = false;
+    api
+      .listPatients("")
+      .then(({ items }) => {
+        if (cancelled) return;
+        const preferred = items.find((item) => item.id === preferredId);
+        if (preferred) onChange(preferred);
+        else setOpen(true);
+      })
+      .catch(() => !cancelled && setOpen(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [patient, preferredId, onChange]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api
+        .listPatients(query)
+        .then(({ items }) => {
+          if (cancelled) return;
+          setResults(items.slice(0, 8));
+          setError(null);
+        })
+        .catch((caught) => !cancelled && setError(caught instanceof ApiError ? caught.message : "Не удалось загрузить пациентов"));
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, query]);
+
+  return (
+    <div className={styles.picker}>
+      {patient && !open ? (
+        <div className={styles.pickerChosen}>
+          <Avatar name={patient.full_name} />
+          <span className={styles.pickerName}>{patient.full_name}</span>
+          <span className={styles.pickerBorn}>{born(patient.birth_date)}</span>
+          {!locked && (
+            <button type="button" className={styles.link} onClick={() => setOpen(true)}>
+              Сменить
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className={styles.pickerSearch}>
+          <label className={styles.label} htmlFor="visit-patient">
+            Пациент
+          </label>
+          <input
+            id="visit-patient"
+            className={styles.input}
+            placeholder="Начните вводить имя"
+            value={query}
+            autoComplete="off"
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {error && <p className={styles.errorText}>{error}</p>}
+          <ul className={styles.pickerList}>
+            {results.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className={styles.pickerItem}
+                  onClick={() => {
+                    onChange(item);
+                    setOpen(false);
+                    setQuery("");
+                  }}
+                >
+                  <Avatar name={item.full_name} />
+                  {item.full_name}
+                  <span className={styles.pickerBorn}>{born(item.birth_date)}</span>
+                </button>
+              </li>
+            ))}
+            {!error && results.length === 0 && <li className={styles.muted}>Никого не нашли</li>}
+          </ul>
+          {patient && (
+            <button type="button" className={styles.link} onClick={() => setOpen(false)}>
+              Отмена
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
