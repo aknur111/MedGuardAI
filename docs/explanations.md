@@ -80,7 +80,7 @@ Third run, 6 December 2026, 100 interaction alerts, 643 label passages of 27 sub
   other medicine;
 - the judge model found 5 of 90 shown sentences unsupported (5.6 %), a first manual
   check 2 (2.2 %). They disagree on different sentences (see the evaluation page), so
-  **FR-32's 5 % is decided by the team review** in `docs/eval/explanations-review.md`.
+  FR-32's 5 % is decided by the team review in `docs/eval/explanations-review.md`.
 
 After run 3 a check was added for sentences that tell to avoid the combination
 (step 6). Applied to the 90 sentences of run 3 it drops exactly the two of alert 98 and
@@ -88,6 +88,12 @@ none of the other 88; alert 98 then shows the rule text. The checks are determin
 the prompt is unchanged, so this is a recount of the same answers, not a new run:
 88 sentences shown, 5 judged unsupported (5.7 %), 0 by the first manual check (alert 94
 still to be checked against the full passage).
+
+**Team review (12 December 2026): 14 of the 88 shown sentences unsupported (15.9 %), so
+FR-32 is not met yet.** Most of them add a word that the quote does not have ("serious",
+"in clinical trials"), state a possible effect as certain, or name another drug class.
+Until this is fixed and measured again, the team has to decide whether the demo shows
+the generated explanations; details on the evaluation page.
 
 Known issues:
 
