@@ -148,6 +148,21 @@ NOT_OURS = [
     "Кетанов",
     "Мукалтин",
     "Витамин D",
+    # Start like one of our names but are other medicines.
+    "Тералиджен",
+    "Аторика",
+]
+
+# Combination products: each holds more than one substance, so mapping it to one of them
+# would hide the other from the safety check. They stay unrecognised.
+COMBINATIONS = [
+    "Ко-Диротон",
+    "Нурофен Плюс",
+    "Лозап плюс",
+    "Энап-Н",
+    "ибупрофен + парацетамол",
+    "ибупрофен, парацетамол",
+    "Ко-Ренитек 20 мг",
 ]
 
 
@@ -168,6 +183,17 @@ def test_at_least_95_percent_of_written_medicines_map_to_the_right_substance():
 
 def test_medicines_outside_our_substances_stay_unrecognised():
     assert {text: match(text) for text in NOT_OURS} == dict.fromkeys(NOT_OURS)
+
+
+def test_combination_products_stay_unrecognised():
+    assert {text: match(text) for text in COMBINATIONS} == dict.fromkeys(COMBINATIONS)
+
+
+def test_case_endings_still_match_but_other_words_do_not():
+    assert match("Аториса") == "atorvastatin"
+    assert match("Тераливом") == "naproxen"
+    assert match("Аторика 60 мг") is None
+    assert match("Тералиджен 5 мг") is None
 
 
 def test_every_name_maps_to_its_own_substance():
