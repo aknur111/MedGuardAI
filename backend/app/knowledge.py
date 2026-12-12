@@ -44,6 +44,19 @@ LEVELS = {
     "moderate": m.Severity.REVIEW,
     "minor": m.Severity.INFORMATIONAL,
 }
+RANK = {m.Severity.CRITICAL: 3, m.Severity.REVIEW: 2, m.Severity.INFORMATIONAL: 1}
+DDINTER_COLUMNS = ("DDInterID_A", "Drug_A", "DDInterID_B", "Drug_B", "Level")
+# How many active DDInter rules one load may switch off without being told to: up to
+# MAX_DEACTIVATED_RULES, or up to MAX_DEACTIVATED_SHARE of them if that is more. A
+# download that lost most of its rows (an error page, a truncated file) must not silently
+# remove rules, or a critical pair could become "no findings" (NFR-04).
+MAX_DEACTIVATED_SHARE = 0.10
+MAX_DEACTIVATED_RULES = 5
+
+
+class KnowledgeError(ValueError):
+    """A source file or a load that cannot be trusted; nothing is changed."""
+
 
 # Used when no curated text exists for a DDInter pair. The explanation of MED-33 adds the
 # label passage; these lines only say what the source rating means.
@@ -89,31 +102,55 @@ class Pair:
         return f"DDI-{numbers[0]}-{numbers[1]}"
 
 
-def read_ddinter(lines: Iterable[str]) -> list[Pair]:
-    """Rows of a DDInter download file (DDInterID_A, Drug_A, DDInterID_B, Drug_B, Level)."""
-    return [
-        Pair(
-            id_a=row["DDInterID_A"].strip(),
-            drug_a=ingredient_name(row["Drug_A"]),
-            id_b=row["DDInterID_B"].strip(),
-            drug_b=ingredient_name(row["Drug_B"]),
-            level=row["Level"].strip().lower(),
+def read_ddinter(lines: Iterable[str], name: str = "DDInter file") -> list[Pair]:
+    """Rows of a DDInter download file (DDInterID_A, Drug_A, DDInterID_B, Drug_B, Level).
+
+    A file without these columns or without rows is refused: an empty answer or an HTML
+    error page would otherwise read as "no interactions" and switch rules off.
+    """
+    reader = csv.DictReader(lines)
+    missing = [column for column in DDINTER_COLUMNS if column not in (reader.fieldnames or [])]
+    if missing:
+        raise KnowledgeError(f"{name}: not a DDInter file, columns missing: {', '.join(missing)}")
+    pairs = []
+    for row in reader:
+        if any(not (row.get(column) or "").strip() for column in DDINTER_COLUMNS):
+            raise KnowledgeError(f"{name}: incomplete row {reader.line_num}")
+        pairs.append(
+            Pair(
+                id_a=row["DDInterID_A"].strip(),
+                drug_a=ingredient_name(row["Drug_A"]),
+                id_b=row["DDInterID_B"].strip(),
+                drug_b=ingredient_name(row["Drug_B"]),
+                level=row["Level"].strip().lower(),
+            )
         )
-        for row in csv.DictReader(lines)
-    ]
+    if not pairs:
+        raise KnowledgeError(f"{name}: no rows")
+    return pairs
 
 
 def select_pairs(
     pairs: Iterable[Pair], ingredients: set[str], *, include_unknown: bool = False
 ) -> dict[frozenset[str], Pair]:
-    """Pairs of two substances we know, one per pair, rated levels only by default."""
+    """Pairs of two substances we know, one per pair, rated levels only by default.
+
+    When a pair appears more than once, the most severe rating wins; a rated row always
+    wins over Unknown.
+    """
     chosen: dict[frozenset[str], Pair] = {}
+
+    def rank(pair: Pair) -> int:
+        return RANK[LEVELS[pair.level]] if pair.level in LEVELS else 0
+
     for pair in pairs:
         if pair.drug_a == pair.drug_b or not pair.ingredients <= ingredients:
             continue
         if pair.level not in LEVELS and not (include_unknown and pair.level == "unknown"):
             continue
-        chosen.setdefault(pair.ingredients, pair)
+        current = chosen.get(pair.ingredients)
+        if current is None or rank(pair) > rank(current):
+            chosen[pair.ingredients] = pair
     return chosen
 
 
@@ -124,11 +161,14 @@ class LoadReport:
     deactivated: int = 0
     by_level: dict[str, int] = field(default_factory=dict)
     curated_switched_off: list[str] = field(default_factory=list)
+    # DDInter rules kept switched off because the curated rule of the pair is as severe
+    # or more severe, or because the pair is Unknown in DDInter and curated by the team.
+    ddinter_kept_off: list[str] = field(default_factory=list)
 
 
-def _curated_interaction_text() -> dict[frozenset[str], tuple[str, str]]:
+def _curated_interaction_levels() -> dict[frozenset[str], m.Severity]:
     return {
-        frozenset({rule.ingredient, rule.other_ingredient}): (rule.mechanism, rule.recommendation)
+        frozenset({rule.ingredient, rule.other_ingredient}): m.Severity(rule.level)
         for rule in curated.RULES
         if rule.kind == Kind.INTERACTION
     }
@@ -159,21 +199,60 @@ def load_ddinter(
     version: str,
     released: date,
     include_unknown: bool = False,
+    allow_mass_deactivation: bool = False,
 ) -> LoadReport:
     """Make the DDInter rules match this download. The caller commits.
 
     Rules of an earlier download that are not in this one are switched off, never
-    deleted, because stored alerts point to them.
+    deleted, because stored alerts point to them. If that would switch off more rules
+    than the limit above, the load is refused unless `allow_mass_deactivation` is set.
+
+    One pair gives one active rule. Each rule keeps its own level, text and source:
+    - a rated DDInter pair replaces the curated rule of the pair only when DDInter rates
+      it more severe; otherwise the curated rule stays and the DDInter rule is kept off;
+    - an Unknown DDInter pair (with `include_unknown`) never replaces a curated rule.
+    DDInter rules always use their own text (GENERIC_TEXT), never the team's.
     """
     drug_ids = _drug_ids(session)
     selected = select_pairs(pairs, set(drug_ids), include_unknown=include_unknown)
-    texts = _curated_interaction_text()
+    curated_levels = _curated_interaction_levels()
     report = LoadReport()
-    loaded: set[str] = set()
+
+    # Decide first, change nothing yet, so a refused load leaves the database as it was.
+    replaces_curated: set[frozenset[str]] = set()
+    plan: list[tuple[Pair, m.Severity, bool]] = []
     for ingredients, pair in sorted(selected.items(), key=lambda item: item[1].code):
+        rated = pair.level in LEVELS
         severity = LEVELS.get(pair.level, m.Severity.INFORMATIONAL)
-        mechanism, recommendation = texts.get(ingredients, GENERIC_TEXT[severity])
-        first, second = sorted(ingredients)
+        curated_level = curated_levels.get(ingredients)
+        if curated_level is None:
+            active = True
+        elif rated and RANK[severity] > RANK[curated_level]:
+            active = True
+            replaces_curated.add(ingredients)
+        else:
+            active = False
+            report.ddinter_kept_off.append(pair.code)
+        plan.append((pair, severity, active))
+
+    loaded = {pair.code for pair, _, _ in plan}
+    active_ddinter = list(
+        session.scalars(
+            select(m.Rule).where(m.Rule.source == DDINTER_SOURCE, m.Rule.active.is_(True))
+        )
+    )
+    to_switch_off = [rule for rule in active_ddinter if rule.code not in loaded]
+    limit = max(MAX_DEACTIVATED_RULES, MAX_DEACTIVATED_SHARE * len(active_ddinter))
+    if len(to_switch_off) > limit and not allow_mass_deactivation:
+        raise KnowledgeError(
+            f"This load would switch off {len(to_switch_off)} of {len(active_ddinter)} active "
+            "DDInter rules. Check the download; if it is right, load again with "
+            "--allow-mass-deactivation."
+        )
+
+    for pair, severity, active in plan:
+        first, second = sorted(pair.ingredients)
+        mechanism, recommendation = GENERIC_TEXT[severity]
         _upsert_rule(
             session,
             pair.code,
@@ -190,19 +269,17 @@ def load_ddinter(
                 "source": DDINTER_SOURCE,
                 "source_version": version,
                 "source_date": released,
-                "active": True,
+                "active": active,
             },
             report,
         )
-        loaded.add(pair.code)
         report.by_level[severity.value] = report.by_level.get(severity.value, 0) + 1
 
-    for rule in session.scalars(select(m.Rule).where(m.Rule.source == DDINTER_SOURCE)):
-        if rule.code not in loaded and rule.active:
-            rule.active = False
-            report.deactivated += 1
+    for rule in to_switch_off:
+        rule.active = False
+        report.deactivated += 1
 
-    # A curated interaction stays only where DDInter has no rated rule for the pair.
+    # A curated interaction stays unless DDInter rates the pair more severely.
     ingredient_of = {drug_id: name for name, drug_id in drug_ids.items()}
     for rule in session.scalars(
         select(m.Rule).where(
@@ -210,10 +287,10 @@ def load_ddinter(
         )
     ):
         pair = frozenset({ingredient_of.get(rule.drug_id), ingredient_of.get(rule.other_drug_id)})
-        covered = pair in selected
-        if rule.active == covered:
-            rule.active = not covered
-            if covered:
+        replaced = pair in replaces_curated
+        if rule.active == replaced:
+            rule.active = not replaced
+            if replaced:
                 report.curated_switched_off.append(rule.code)
     session.flush()
     return report
