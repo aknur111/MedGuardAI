@@ -190,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         out.with_suffix(".json").write_text(json.dumps(data, ensure_ascii=False, indent=1))
         text = report(data["records"], data["meta"])
         out.with_suffix(".md").write_text(text, encoding="utf-8")
-        (out.parent / f"{out.name}-review.md").write_text(review(data["records"]), encoding="utf-8")
+        write_review(out, review(data["records"]))
         print(text)
         return 0
 
@@ -211,7 +211,8 @@ def main(argv: list[str] | None = None) -> int:
             vectors[passage.id] = vector
     print(f"{len(passages)} passages embedded")
 
-    names = {**{i: i for i in ingredients}, **{ru: i for i, ru in RU_GENERIC.items()}}
+    # The same names as the API's filter (app.api.explanations.medicine_names).
+    names = {**{i: i for i in ingredients}, **{ru: i for i, ru in xp.RUSSIAN_NAMES.items()}}
     from catalog import DRUGS
 
     for ingredient, (_, brands) in DRUGS.items():
@@ -296,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     text = report(records, meta)
     out.with_suffix(".md").write_text(text, encoding="utf-8")
-    (out.parent / f"{out.name}-review.md").write_text(review(records), encoding="utf-8")
+    write_review(out, review(records))
     print("\n" + text)
     return 0
 
@@ -364,6 +365,17 @@ def report(records: list[dict], meta: dict) -> str:
                     f"{s['text']} — {s['why']}"
                 )
     return "\n".join(lines) + "\n"
+
+
+def write_review(out: Path, text: str) -> Path:
+    """Write the review sheet without overwriting one that exists: it may hold the team's
+    marks. A new sheet then goes to `<out>-review-new.md`."""
+    path = out.parent / f"{out.name}-review.md"
+    if path.exists():
+        path = out.parent / f"{out.name}-review-new.md"
+        print(f"{out.name}-review.md exists and is kept; the new sheet is {path}")
+    path.write_text(text, encoding="utf-8")
+    return path
 
 
 def review(records: list[dict]) -> str:
