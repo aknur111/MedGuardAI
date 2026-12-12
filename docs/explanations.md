@@ -89,9 +89,10 @@ the prompt is unchanged, so this is a recount of the same answers, not a new run
 88 sentences shown, 5 judged unsupported (5.7 %), 0 by the first manual check (alert 94
 still to be checked against the full passage).
 
-**Team review (12 December 2026): 14 of the 88 shown sentences unsupported (15.9 %), so
-FR-32 is not met yet.** Most of them add a word that the quote does not have ("serious",
-"in clinical trials"), state a possible effect as certain, or name another drug class.
+**Team review (12 December 2026): 17 of the 88 shown sentences unsupported (19.3 %), one
+more to check, so FR-32 is not met yet.** They add a qualifier the quote does not have
+("serious", "in clinical trials"), state a possible or reported effect as certain,
+generalise from one pair to a group, or name another drug class.
 Until this is fixed and measured again, the team has to decide whether the demo shows
 the generated explanations; details on the evaluation page.
 
