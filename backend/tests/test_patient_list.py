@@ -155,13 +155,68 @@ def test_status_follows_alerts_decisions_and_reported_entries(world):
 
 
 def test_a_confirmed_patient_entry_no_longer_needs_checking(world):
-    entry = world.add_entry("a", "allergy", "Пенициллин", source="patient_reported")
+    # Mapped to a substance, so only the confirmation is missing.
+    entry = world.add_entry(
+        "a", "allergy", "Амоксициллин", "amoxicillin", source="patient_reported"
+    )
     assert statuses(patient_list(world))["Patient a"] == "to_check"
 
     response = world.client.post(
         f"/history/{entry}/review", json={"verdict": "confirm"}, headers=world.headers("doctor_a")
     )
     assert response.status_code in (200, 201), response.text
+
+    assert statuses(patient_list(world))["Patient a"] == "normal"
+
+
+@pytest.mark.parametrize(
+    ("kind", "title", "ingredient", "code"),
+    [
+        ("medication", "Найз 100 мг", None, None),  # medicine not mapped to a substance
+        ("allergy", "на Найз", None, None),  # allergy not mapped
+        ("condition", "Гипертония", None, None),  # diagnosis without an ICD-10 code
+        ("condition", "Гипертония", None, " "),
+    ],
+)
+def test_a_chart_the_check_cannot_fully_read_is_to_check(world, kind, title, ingredient, code):
+    world.add_entry("a", kind, title, ingredient, code=code)
+
+    assert statuses(patient_list(world))["Patient a"] == "to_check"
+
+
+def test_mapped_entries_and_coded_diagnoses_keep_the_patient_normal(world):
+    world.add_entry("a", "medication", "Варфарин", "warfarin")
+    world.add_entry("a", "condition", "Гипертония", code="I10")
+    world.add_entry("a", "medication", "Найз", status="withdrawn")  # no longer counts
+
+    assert statuses(patient_list(world))["Patient a"] == "normal"
+
+
+def test_a_prescription_checked_with_missing_data_is_to_check(world):
+    response = world.propose("doctor_a", "a", "ibuprofen", 400, 3)
+    assert response.status_code == 201, response.text
+    with world.session() as session:
+        prescription = session.get(m.Prescription, response.json()["id"])
+        prescription.check_summary = "insufficient_data"
+        prescription.check_gaps = ["The allergy list is empty"]
+        session.commit()
+
+    assert statuses(patient_list(world))["Patient a"] == "to_check"
+
+
+def test_a_cancelled_prescription_no_longer_keeps_the_patient_at_risk(world):
+    world.add_entry("a", "medication", "Варфарин", "warfarin")
+    world.add_entry("a", "medication", "Сертралин", "sertraline")
+    alerts = world.propose("doctor_a", "a", "ibuprofen", 400, 3).json()["alerts"]
+    assert {a["level"] for a in alerts} >= {"critical", "review"}
+    assert statuses(patient_list(world))["Patient a"] == "risk"
+
+    response = world.client.post(
+        f"/alerts/{alerts[0]['id']}/decision",
+        json={"action": "cancel"},
+        headers=world.headers("doctor_a"),
+    )
+    assert response.status_code == 201, response.text
 
     assert statuses(patient_list(world))["Patient a"] == "normal"
 
