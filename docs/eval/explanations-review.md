@@ -5,10 +5,8 @@ Every sentence that would be shown to the doctor in the third evaluation run of
 (0 = the rule text for this pair) with the quote the model copied (cut at 150
 characters), the verdict of the judge model (qwen3:14b, which saw the whole passage)
 and a first manual check, made from the quote only. The last column is the team
-review (12 December 2026, Altynay Yertay, from the sentence and the quote): 14 of the 88
-shown sentences are `unsupported`. Most add a claim the quote does not make ("serious"
-bleeding, "in clinical trials", "after marketing"), state as certain what the source says
-may happen, or name another drug class (ACE inhibitors for valsartan). The two sentences of alert 98 are now dropped by a check
+review (12 December 2026, Altynay Yertay): 17 of the 88 shown sentences are `unsupported`,
+one (`check`) needs the full passage. Criterion and reasons are below the table. The two sentences of alert 98 are now dropped by a check
 added after this run (`docs/explanations.md`, step 6); they stay here for the record. The full passages are in `explanations.json`, written
 by `python -m ai.eval.explanations --seed 2028 --out /tmp/explanations` (not committed). The
 command never overwrites this sheet: if it exists, a new one is written as
@@ -16,10 +14,10 @@ command never overwrites this sheet: if it exists, a new one is written as
 
 | # | Alert | Sentence | Passage: quote | Judge | First check | Team |
 |---|---|---|---|---|---|---|
-| 1 | warfarin + levofloxacin | Сочетание левофлоксацина и варфарина опасно, так как левофлоксацин усиливает эффекты варфарина. | 2: there have been reports during the postmarketing experience in patients that levofloxacin enhances the effects of warfarin. | supported | ok | ok |
+| 1 | warfarin + levofloxacin | Сочетание левофлоксацина и варфарина опасно, так как левофлоксацин усиливает эффекты варфарина. | 2: there have been reports during the postmarketing experience in patients that levofloxacin enhances the effects of warfarin. | supported | ok | unsupported |
 | 1 | warfarin + levofloxacin | Это может привести к эпизодам кровотечения при одновременном применении этих препаратов. | 2: Elevations of the prothrombin time in the setting of concurrent warfarin and levofloxacin use have been associated with episodes of bleeding. | supported | ok | ok |
 | 1 | warfarin + levofloxacin | Во время курса лечения необходимо тщательно контролировать показатели свертываемости крови. | 0: Monitor INR during the course. | supported | ok | ok |
-| 2 | lisinopril + losartan | Общее применение ингибиторов системы ренин-ангиотензин не приносит дополнительной пользы. | 2: Patients receiving the combination of losartan and lisinopril did not obtain any additional benefit compared to monotherapy | supported | ok | ok |
+| 2 | lisinopril + losartan | Общее применение ингибиторов системы ренин-ангиотензин не приносит дополнительной пользы. | 2: Patients receiving the combination of losartan and lisinopril did not obtain any additional benefit compared to monotherapy | supported | ok | unsupported |
 | 4 | valsartan + lisinopril | Сочетание лизиноприла и валсартана опасно из-за повышенного риска почечной недостаточности, гипотензии и гиперкалиемии при двойном блокаде системы ренин-ангиотензин. | 3: Dual blockade of the RAS with angiotensin receptor blockers, ACE inhibitors, or aliskiren is associated with increased risks of hypotension, hyperkale… | supported | ok | ok |
 | 5 | apixaban + naproxen | Сочетание апиксабана и напроксена повышает риск желудочно-кишечного кровотечения, так как НПВС в сочетании с антикоагулянтами имеют синергический эффект на кровотечение. | 0: An NSAID added to an anticoagulant raises the risk of gastrointestinal and other bleeding. | **unsupported** | ok: fragment 0 is the rule for exactly this pair (anticoagulant + NSAID), so naming apixaban and naproxen is right; "synergistic" is in passage 2 | unsupported |
 | 5 | apixaban + naproxen | При совместном применении напроксена с антикоагулянтами риск серьезного кровотечения увеличивается по сравнению с применением каждого препарата в отдельности. | 2: The concomitant use of naproxen and anticoagulants has an increased risk of serious bleeding compared to the use of either drug alone. | supported | ok | ok |
@@ -35,7 +33,7 @@ command never overwrites this sheet: if it exists, a new one is written as
 | 13 | warfarin + naproxen | Пациентов, получающих напроксен вместе с антикоагулянтами, например варфарин, необходимо контролировать на признаки кровотечения. | 2: Monitor patients with concomitant use of naproxen with anticoagulants (e.g., warfarin), antiplatelet agents (e.g., aspirin), selective serotonin reupt… | supported | ok | ok |
 | 14 | clarithromycin + atorvastatin | Кларитромицин повышает уровень аторвастатина и риск повреждения мышц. | 0: Clarithromycin raises atorvastatin levels and the risk of muscle damage. | supported | ok | ok |
 | 14 | clarithromycin + atorvastatin | Не превышайте дозу кальция аторвастата более 20 мг у пациентов, принимающих кларитромицин. | 1: In patients taking clarithromycin or itraconazole, do not exceed atorvastatin calcium 20 mg | supported | ok | ok |
-| 15 | warfarin + rivaroxaban | Сочетание варфарина и ривароксабана повышает риск кровотечения. | 2: Coadministration of enoxaparin, warfarin, aspirin, clopidogrel and chronic NSAID use may increase the risk of bleeding | supported | ok | ok |
+| 15 | warfarin + rivaroxaban | Сочетание варфарина и ривароксабана повышает риск кровотечения. | 2: Coadministration of enoxaparin, warfarin, aspirin, clopidogrel and chronic NSAID use may increase the risk of bleeding | supported | ok | unsupported |
 | 15 | warfarin + rivaroxaban | Не следует использовать таблетки ривароксабана одновременно с другими антикоагулянтами из-за повышенного риска кровотечения. | 2: Avoid concurrent use of rivaroxaban tablets with other anticoagulants due to increased bleeding risk | supported | ok | ok |
 | 16 | valsartan + spironolactone | Сочетание этих препаратов опасно, так как они оба повышают уровень калия в крови. | 0: Both drugs raise potassium, so the risk of hyperkalaemia increases. | supported | ok | ok |
 | 16 | valsartan + spironolactone | После начала лечения необходимо контролировать уровень калия и функцию почек. | 0: Monitor potassium and kidney function after starting. | supported | ok | ok |
@@ -97,7 +95,7 @@ command never overwrites this sheet: if it exists, a new one is written as
 | 82 | ibuprofen + losartan | Рекомендуется периодически контролировать функцию почек у пациентов, получающих терапию лозартаном и НПВС. | 1: Monitor renal function periodically in patients receiving losartan and NSAID therapy. | supported | ok | ok |
 | 88 | diclofenac + valsartan | Сочетание диклофенака и валсартана опасно, так как НПВП могут ослаблять гипотензивный эффект антагонистов рецепторов ангиотензина II. | 3: effect of angiotensin II receptor antagonists, including valsartan, may be attenuated by NSAIDs, including selective COX-2 inhibitors. | supported | ok | ok |
 | 88 | diclofenac + valsartan | Вместе эти препараты могут ухудшать функцию почек и вызывать острое почечное поражение. | 1: co-administration of an NSAID with ACE inhibitors or ARBs may result in deterioration of renal function, including possible acute renal failure. | supported | ok | ok |
-| 88 | diclofenac + valsartan | Чтобы избежать вреда, необходимо контролировать артериальное давление и функцию почек у пациентов на этом лечении. | 1: During concomitant use of diclofenac potassium tablets and ACE-inhibitors, ARBs, or beta-blockers, monitor blood pressure to ensure that the desired b… | supported | ok | ok |
+| 88 | diclofenac + valsartan | Чтобы избежать вреда, необходимо контролировать артериальное давление и функцию почек у пациентов на этом лечении. | 1: During concomitant use of diclofenac potassium tablets and ACE-inhibitors, ARBs, or beta-blockers, monitor blood pressure to ensure that the desired b… | supported | ok | check |
 | 91 | sertraline + warfarin | Сочетание сертралина и варфарина может усилить риск кровотечения, так как одновременный прием антикоагулянта с сертралином гидрохлоридом может потенцировать этот риск. | 1: The concurrent use of an antiplatelet agent or anticoagulant with sertraline hydrochloride may potentiate the risk of bleeding. | supported | ok | ok |
 | 91 | sertraline + warfarin | Для пациентов, принимающих варфарин, необходимо тщательно контролировать международное нормализованное отношение. | 1: For patients taking warfarin, carefully monitor the international normalized ratio | supported | ok | ok |
 | 94 | atorvastatin + warfarin | Сочетание atorvastatin и warfarin опасно, так как atorvastatin является ингибитором фермента CYP3A4. | 1: CYP3A4 alprazolam, amiodarone, amlodipine, amprenavir, aprepitant, atorvastatin, atazanavir, bicalutamide, cilostazol, cimetidine, ciprofloxacin, clar… | supported | check: the quote is a list of CYP3A4 drugs; whether it lists atorvastatin as an inhibitor needs the full passage; names left in English | unsupported |
@@ -106,3 +104,50 @@ command never overwrites this sheet: if it exists, a new one is written as
 | 95 | simvastatin + warfarin | Перед началом приема и после его изменения необходимо контролировать уровень INR. | 1: In patients taking coumarin anticoagulants, obtain an INR before starting simvastatin and frequently enough after initiation, dose titration, or disco… | supported | ok | ok |
 | 98 | omeprazole + clarithromycin | Сочетание омепразола и кларитромицина опасно, так как инструкция прямо указывает на необходимость избегать их одновременного применения. | 1: Refer to the Contraindications section of the prescribing information for clarithromycin and amoxicillin, when administered in combination with omepra… | supported | unsupported: the passage only says to see the contraindications of clarithromycin and amoxicillin; it does not say to avoid the combination (omeprazole and clarithromycin are given together against H. pylori) | not shown |
 | 98 | omeprazole + clarithromycin | Врачу следует избегать назначения омепразола вместе с кларитромицином согласно разделу противопоказаний. | 1: Refer to the Contraindications section of the prescribing information for clarithromycin and amoxicillin, when administered in combination with omepra… | supported | unsupported: same as above | not shown |
+
+## Team review: criterion and reasons
+
+A sentence is `unsupported` when it adds, strengthens or generalises anything that the
+cited fragment does not say: a new fact or qualifier ("serious", "in clinical trials"),
+a certain statement where the source says "may" or "there have been reports", a claim
+about a whole group where the source names one pair, or a wrong drug class. Medical
+correctness alone is not enough; the sentence must be faithful to its quote.
+
+| No. | Reason |
+|---|---|
+| 1 | "There have been reports" became a fact (certainty overstatement) |
+| 4 | The source is about losartan with lisinopril; the sentence extends it to the whole group (overgeneralisation) |
+| 6 | Fragment 0 says the bleeding risk rises; it says nothing of a synergistic effect |
+| 12 | Fragment 0 does not say "serious" and has no comparison with each drug alone |
+| 15 | Synergy is supported; "serious" bleeding is not |
+| 20 | "May increase" became "increases" (certainty overstatement) |
+| 32 | As 15: synergy supported, "serious" not |
+| 40 | The visible quote does not say that the two statins together cause the risk |
+| 41 | Fragment 0 says "harm the kidneys"; acute renal failure is not in it |
+| 44 | "May be attenuated" became a certain effect (certainty overstatement) |
+| 49 | As 41 |
+| 52 | "In clinical trials" is not in the visible quote (provisional: quote cut) |
+| 56 | As 52 (provisional: quote cut) |
+| 63 | Fragment 0 says the seizure threshold is lowered; "high doses" is not in it |
+| 64 | "Clinical trials and after marketing" are not in the visible quote (provisional: quote cut) |
+| 69 | Valsartan is an ARB, not an ACE inhibitor: wrong drug class |
+| 85 | Being in a CYP3A4 list does not make atorvastatin an inhibitor |
+
+Marked `ok` after discussion: 9 and 14 (apixaban and rivaroxaban are anticoagulants, so
+"other anticoagulants" covers them), 13 (matches the rule text), 86 (faithful; the mixed
+alphabets are a language error, not a faithfulness error).
+
+`check`: 82. The visible quote supports monitoring blood pressure, not kidney function;
+the full passage is needed.
+
+Limitation: quotes here are cut at 150 characters. 52, 56, 64 and 82 must be checked
+against the full passages in `explanations.json` (not committed); some marks may change.
+
+Faithful wording for four of the sentences, as a target for the next prompt and checks:
+
+| No. | Faithful wording |
+|---|---|
+| 1 | Поступали сообщения об усилении действия варфарина при совместном применении с левофлоксацином. |
+| 4 | Совместное применение лозартана и лизиноприла не показало дополнительной пользы по сравнению с монотерапией. |
+| 20 | Сочетание варфарина и ривароксабана может повышать риск кровотечения. |
+| 82 | При совместном применении этих препаратов необходимо контролировать артериальное давление. |

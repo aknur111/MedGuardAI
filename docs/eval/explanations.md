@@ -62,12 +62,13 @@ check 0 of 88, with alert 94 still to be checked.
 ## Team review
 
 Done on 12 December 2026 in `explanations-review.md` (Altynay Yertay, from the sentence
-and its quote): **14 of 88 shown sentences unsupported (15.9 %). FR-32 (at most 5 %) is
-not met.** The team review is stricter than the judge and the first check: it also marks
-sentences that add a word the quote does not have ("serious" bleeding, "in clinical
-trials", "after marketing", 15, 32, 52, 56, 64), state as certain what the source says
-may happen (44), widen or change the claim (40, 41, 49, 63), name another drug class
-(ACE inhibitors for valsartan, 69), or rest on a list that does not support it (85).
+and its quote, strict faithfulness): **17 of 88 shown sentences unsupported (19.3 %), and
+one more (82) to check against the full passage. FR-32 (at most 5 %) is not met.** The
+team review is stricter than the judge and the first check: a sentence is unsupported
+when it adds a qualifier the quote does not have ("serious", "in clinical trials"),
+states as certain what the source says may happen or was reported (1, 20, 44),
+generalises from one pair to a group (4, 40), or names the wrong drug class (69).
+Quotes in the sheet are cut at 150 characters, so 52, 56, 64 and 82 are provisional.
 Next step: checks for these patterns, then a new run on a new seed with a new team review.
 
 `python -m ai.eval.explanations --rejudge <run>.json` now shows the judge where each
