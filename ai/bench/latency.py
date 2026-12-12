@@ -226,8 +226,11 @@ def report(results: list[ModelResult], embedding: dict, meta: dict, runs: int) -
         if result.error and not result.extraction_s:
             lines.append(f"| {result.model} | | | | | | | | error: {result.error[:80]} |")
             continue
+        # A run that stopped on an error has fewer timings than planned; its percentiles
+        # say nothing about the targets, so it never counts as meeting them.
         ok = (
-            s["explanation_p95_s"] <= EXPLANATION_TARGET_S
+            not result.error
+            and s["explanation_p95_s"] <= EXPLANATION_TARGET_S
             and s["extraction_p95_s"] <= EXTRACTION_TARGET_S
             and s["schema_valid_share"] == 1.0
         )
@@ -238,6 +241,10 @@ def report(results: list[ModelResult], embedding: dict, meta: dict, runs: int) -
             f"| {fmt(s['tokens_per_s'], 0)} | {fmt(100 * s['schema_valid_share'], 0)} % "
             f"| {result.expected_found} of {result.expected_total} | {'yes' if ok else 'no'} |"
         )
+    stopped = [result for result in results if result.error and result.extraction_s]
+    if stopped:
+        lines += ["", "Stopped on an error, so the row above shows only the calls before it:", ""]
+        lines += [f"- {result.model}: {result.error[:300]}" for result in stopped]
     lines += ["", "## Embedding model", ""]
     if "error" in embedding:
         lines.append(f"{embedding['model']}: error {embedding['error']}")
@@ -312,6 +319,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     print("\n" + text)
     print(f"Written {out.with_suffix('.md')} and {out.with_suffix('.json')}")
+    failed = [f"{r.model}: {r.error}" for r in results if r.error]
+    if "error" in embedding:
+        failed.append(f"{embedding['model']}: {embedding['error']}")
+    if failed:
+        print("Some measurements stopped on an error:\n" + "\n".join(failed), file=sys.stderr)
+        return 1
     return 0
 
 
