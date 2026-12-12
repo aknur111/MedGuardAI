@@ -147,14 +147,129 @@ def test_review_findings_of_the_starter_set_are_fixed(session):
 def test_one_conflict_never_gives_two_alerts(session):
     report = kb.load_ddinter(session, pairs(), version="v", released=RELEASED)
 
+    # DDInter rates warfarin + ibuprofen as the curated rule does (critical): the curated
+    # rule stays, with its own text and source, and the DDInter rule is kept off.
     result = check(session, "ibuprofen", taken=["warfarin"])
-
-    assert interaction_codes(result) == ["DDI-900-1951"]
-    # The curated text is kept for the DDInter rule, the curated rule itself is off.
+    assert interaction_codes(result) == ["IX-001"]
     assert "platelets" in result.findings[0].mechanism
-    assert report.curated_switched_off  # e.g. the curated warfarin + ibuprofen rule
+    assert "DDI-900-1951" in report.ddinter_kept_off
+    # DDInter rates apixaban + ibuprofen higher (Major) than the curated rule (review):
+    # the DDInter rule replaces it, with DDInter's own text.
+    result = check(session, "ibuprofen", taken=["apixaban"])
+    assert interaction_codes(result) == ["DDI-108-900"]
+    assert result.findings[0].mechanism == kb.GENERIC_TEXT[m.Severity.CRITICAL][0]
+    assert "IX-002" in report.curated_switched_off
     # A curated pair that DDInter does not cover in this file still works.
     assert check(session, "clarithromycin", taken=["simvastatin"]).findings
+
+
+def rule(session, code):
+    return session.scalar(select(m.Rule).where(m.Rule.code == code))
+
+
+def test_every_active_rule_keeps_its_own_level_text_and_source(session):
+    # Moderate in DDInter, critical in the curated set: the more severe curated rule stays.
+    text = (
+        "DDInterID_A,Drug_A,DDInterID_B,Drug_B,Level\n"
+        "DDInter1951,Warfarin,DDInter1230,Naproxen,Moderate\n"
+    )
+    kb.load_ddinter(session, pairs(text), version="v", released=RELEASED)
+
+    result = check(session, "naproxen", taken=["warfarin"])
+
+    assert interaction_codes(result) == ["IX-010"]
+    finding = result.findings[0]
+    assert finding.level == Level.CRITICAL and "DDInter" not in finding.source.name
+    ddinter = rule(session, "DDI-1230-1951")
+    assert ddinter.active is False and ddinter.severity == m.Severity.REVIEW
+    assert ddinter.mechanism == kb.GENERIC_TEXT[m.Severity.REVIEW][0]  # never the team's text
+    for loaded in session.scalars(select(m.Rule).where(m.Rule.source == kb.DDINTER_SOURCE)):
+        assert (loaded.mechanism, loaded.recommendation) == kb.GENERIC_TEXT[loaded.severity]
+
+
+def test_an_unknown_ddinter_pair_never_replaces_a_curated_rule(session):
+    text = (
+        "DDInterID_A,Drug_A,DDInterID_B,Drug_B,Level\n"
+        "DDInter1951,Warfarin,DDInter1650,Sertraline,Unknown\n"
+    )
+    report = kb.load_ddinter(
+        session, pairs(text), version="v", released=RELEASED, include_unknown=True
+    )
+
+    result = check(session, "sertraline", taken=["warfarin"])
+
+    assert interaction_codes(result) == ["IX-036"]
+    assert result.findings[0].level == Level.REVIEW
+    assert report.curated_switched_off == []
+    assert rule(session, "DDI-1650-1951").active is False
+
+
+def test_of_duplicate_rows_the_most_severe_rating_wins():
+    text = (
+        "DDInterID_A,Drug_A,DDInterID_B,Drug_B,Level\n"
+        "DDInter1,Warfarin,DDInter2,Ibuprofen,Unknown\n"
+        "DDInter1,Warfarin,DDInter2,Ibuprofen,Minor\n"
+        "DDInter2,Ibuprofen,DDInter1,Warfarin,Major\n"
+        "DDInter1,Warfarin,DDInter2,Ibuprofen,Moderate\n"
+    )
+
+    selected = kb.select_pairs(pairs(text), set(catalog.DRUGS), include_unknown=True)
+
+    assert selected[frozenset({"warfarin", "ibuprofen"})].level == "major"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "<!doctype html><html><body>Service unavailable</body></html>",
+        "DDInterID_A,Drug_A,DDInterID_B,Drug_B,Level\n",  # header, no rows
+        "DDInterID_A,Drug_A,Drug_B,Level\nDDInter1,Warfarin,Ibuprofen,Major\n",
+        "DDInterID_A,Drug_A,DDInterID_B,Drug_B,Level\nDDInter1,Warfarin,,,Major\n",
+    ],
+)
+def test_an_empty_or_broken_ddinter_file_is_refused(text):
+    with pytest.raises(kb.KnowledgeError):
+        kb.read_ddinter(io.StringIO(text), "file C")
+
+
+def test_a_load_that_would_switch_off_many_rules_is_refused(session):
+    rows = [
+        f"DDInter{n},Warfarin,DDInter{n + 1000},{other},Major"
+        for n, other in enumerate(
+            [
+                "Clarithromycin",
+                "Azithromycin",
+                "Ciprofloxacin",
+                "Levofloxacin",
+                "Levothyroxine",
+                "Carbamazepine",
+                "Simvastatin",
+                "Atorvastatin",
+                "Metformin",
+                "Cetirizine",
+            ],
+            start=1,
+        )
+    ]
+    full = "DDInterID_A,Drug_A,DDInterID_B,Drug_B,Level\n" + "\n".join(rows) + "\n"
+    kb.load_ddinter(session, pairs(full), version="v1", released=RELEASED)
+    active = session.scalar(
+        select(func.count()).where(m.Rule.source == kb.DDINTER_SOURCE, m.Rule.active.is_(True))
+    )
+    truncated = "DDInterID_A,Drug_A,DDInterID_B,Drug_B,Level\n" + rows[0] + "\n"
+
+    with pytest.raises(kb.KnowledgeError, match="--allow-mass-deactivation"):
+        kb.load_ddinter(session, pairs(truncated), version="v2", released=RELEASED)
+    still = session.scalar(
+        select(func.count()).where(m.Rule.source == kb.DDINTER_SOURCE, m.Rule.active.is_(True))
+    )
+    assert still == active  # nothing was changed
+
+    report = kb.load_ddinter(
+        session, pairs(truncated), version="v2", released=RELEASED, allow_mass_deactivation=True
+    )
+    assert report.deactivated >= 6
 
 
 def test_reloading_is_idempotent_and_a_dropped_pair_is_switched_off(session):
@@ -303,3 +418,25 @@ def test_the_newest_label_of_the_plain_substance_is_chosen():
     assert seen[0]["sort"] == "effective_time:desc"
     with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(404))) as client:
         assert load_knowledge.newest_label(client, "salbutamol") is None
+
+
+def test_a_label_for_the_outpatient_route_is_preferred():
+    import httpx
+    import load_knowledge
+
+    def label(id_, time, route):
+        return {
+            "id": id_,
+            "effective_time": time,
+            "openfda": {"generic_name": ["ACETAMINOPHEN"], "route": [route]},
+        }
+
+    results = [label("oral", "20250101", "ORAL"), label("infusion", "20260601", "INTRAVENOUS")]
+    answer = httpx.MockTransport(lambda r: httpx.Response(200, json={"results": results}))
+    with httpx.Client(transport=answer) as client:
+        assert load_knowledge.newest_label(client, "paracetamol")["id"] == "oral"
+
+    only_iv = [results[1]]
+    answer = httpx.MockTransport(lambda r: httpx.Response(200, json={"results": only_iv}))
+    with httpx.Client(transport=answer) as client:  # no oral label: the newest one is used
+        assert load_knowledge.newest_label(client, "paracetamol")["id"] == "infusion"
