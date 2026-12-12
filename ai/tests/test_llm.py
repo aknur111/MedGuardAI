@@ -8,8 +8,10 @@ import pytest
 
 from ai.bench import latency
 from ai.bench.cases import ALERTS, NOTES
-from ai.llm.client import ModelError, OllamaModel
+from ai.llm.client import ModelError, OllamaModel, check_local_url
 from ai.llm.tasks import EXTRACTION_SCHEMA, validates
+
+LOCAL = "http://127.0.0.1:11434"
 
 GOOD_EXTRACTION = {
     "entities": [
@@ -148,7 +150,7 @@ def test_percentile_uses_nearest_rank():
 
 
 def test_the_report_measures_every_case_and_counts_expected_entities():
-    result = latency.measure_model("qwen3.5:4b", "http://test", 2, lambda _: None, fake_ollama())
+    result = latency.measure_model("qwen3.5:4b", LOCAL, 2, lambda _: None, fake_ollama())
 
     assert len(result.extraction_s) == 2 * len(NOTES)
     assert len(result.explanation_s) == 2 * len(ALERTS)
@@ -159,7 +161,7 @@ def test_the_report_measures_every_case_and_counts_expected_entities():
 
     text = latency.report(
         [result],
-        latency.measure_embeddings("bge-m3", "http://test", 1, fake_ollama()),
+        latency.measure_embeddings("bge-m3", LOCAL, 1, fake_ollama()),
         {
             "date": "today",
             "machine": {"system": "Test", "cpu": "cpu"},
@@ -173,9 +175,7 @@ def test_the_report_measures_every_case_and_counts_expected_entities():
 
 def test_the_cold_start_unload_asks_for_a_single_answer():
     seen = []
-    result = latency.measure_model(
-        "qwen3.5:4b", "http://test", 1, lambda _: None, fake_ollama(seen=seen)
-    )
+    result = latency.measure_model("qwen3.5:4b", LOCAL, 1, lambda _: None, fake_ollama(seen=seen))
 
     unload = [body for path, body in seen if path == "/api/generate"]
     assert unload == [{"model": "qwen3.5:4b", "keep_alive": 0, "stream": False}]
@@ -184,8 +184,99 @@ def test_the_cold_start_unload_asks_for_a_single_answer():
 
 def test_invalid_answers_are_counted_not_fatal():
     result = latency.measure_model(
-        "qwen3.5:4b", "http://test", 1, lambda _: None, fake_ollama(extraction={"entities": "x"})
+        "qwen3.5:4b", LOCAL, 1, lambda _: None, fake_ollama(extraction={"entities": "x"})
     )
 
     assert result.schema_valid == 0 and result.schema_total == len(NOTES)
     assert result.error is None
+
+
+def test_the_client_ignores_proxy_settings(monkeypatch):
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.example:3128")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example:3128")
+    monkeypatch.delenv("NO_PROXY", raising=False)
+
+    with OllamaModel(url=LOCAL)._client() as client:
+        assert client.trust_env is False
+        assert not client._mounts  # no proxy transport was set up from the environment
+
+
+@pytest.mark.parametrize(
+    "url", ["http://192.168.1.20:11434", "https://ollama.example.com", "http://ollama:11434"]
+)
+def test_a_model_url_outside_this_machine_is_refused(url):
+    seen = []
+    model = OllamaModel(url=url, transport=fake_ollama(seen=seen))
+
+    with pytest.raises(ModelError, match="not local"):
+        model.chat("заметка врача")
+    assert seen == []  # nothing was sent
+
+
+@pytest.mark.parametrize(
+    "url",
+    [LOCAL, "http://localhost:11434", "http://[::1]:11434", "http://host.docker.internal:11434"],
+)
+def test_local_model_urls_are_accepted(url):
+    check_local_url(url)
+
+
+def test_a_deliberately_added_host_is_accepted(monkeypatch):
+    monkeypatch.setenv("OLLAMA_ALLOWED_HOSTS", "ollama, other")
+
+    check_local_url("http://ollama:11434")
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, text="<html>proxy page</html>"),
+        httpx.Response(200, json=["not", "an", "object"]),
+        httpx.Response(200, json={"error": "model 'x' not found"}),
+    ],
+)
+def test_an_unusable_answer_with_status_200_is_a_model_error(response):
+    model = OllamaModel(url=LOCAL, transport=httpx.MockTransport(lambda request: response))
+
+    with pytest.raises(ModelError):
+        model.chat("x")
+
+
+def test_calls_ask_the_server_to_keep_the_model_loaded():
+    seen = []
+    model = OllamaModel(url=LOCAL, keep_alive="30m", transport=fake_ollama(seen=seen))
+
+    model.chat("x")
+    model.embed(["a"])
+
+    assert [body["keep_alive"] for _, body in seen] == ["30m", "30m"]
+
+
+def failing_after(calls: int):
+    """The fake server, but every chat call after the first `calls` ones fails."""
+    inner, count = fake_ollama(), [0]
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/chat":
+            count[0] += 1
+            if count[0] > calls:
+                return httpx.Response(500, text="out of memory")
+        return inner.handle_request(request)
+
+    return httpx.MockTransport(handle)
+
+
+def test_an_error_after_some_runs_is_shown_and_fails_the_targets():
+    result = latency.measure_model("qwen3.5:4b", LOCAL, 2, lambda _: None, failing_after(4))
+    assert result.extraction_s and result.error and "out of memory" in result.error
+
+    text = latency.report(
+        [result],
+        {"model": "bge-m3", "error": "skipped"},
+        {"date": "today", "machine": {"system": "Test", "cpu": "cpu"}, "ollama": "0", "context": 1},
+        2,
+    )
+
+    row = next(line for line in text.splitlines() if line.startswith("| qwen3.5:4b |"))
+    assert row.endswith("| no |")
+    assert "out of memory" in text
