@@ -26,7 +26,10 @@ def get_chat() -> extraction.Chat:
     """The model call; tests replace it with a fake."""
     settings = get_settings()
     return extraction.ollama_chat(
-        settings.ollama_url, settings.llm_model, settings.llm_timeout_seconds
+        settings.ollama_url,
+        settings.llm_model,
+        settings.llm_timeout_seconds,
+        settings.ollama_allowed_hosts,
     )
 
 
