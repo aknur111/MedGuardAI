@@ -57,8 +57,18 @@ combination, or calls it contraindicated, is dropped unless its quote gives that
 instruction itself. On the 90 sentences above it drops only the two of alert 98 (which
 then shows the rule text). Recounted on the same answers (prompt unchanged): 88 sentences
 shown; judge 5 of 88 (5.7 %), all five the disagreements explained above; first manual
-check 0 of 88, with alert 94 still to be checked. The team review in
-`explanations-review.md` decides FR-32.
+check 0 of 88, with alert 94 still to be checked.
+
+## Team review
+
+Done on 12 December 2026 in `explanations-review.md` (Altynay Yertay, from the sentence
+and its quote): **14 of 88 shown sentences unsupported (15.9 %). FR-32 (at most 5 %) is
+not met.** The team review is stricter than the judge and the first check: it also marks
+sentences that add a word the quote does not have ("serious" bleeding, "in clinical
+trials", "after marketing", 15, 32, 52, 56, 64), state as certain what the source says
+may happen (44), widen or change the claim (40, 41, 49, 63), name another drug class
+(ACE inhibitors for valsartan, 69), or rest on a list that does not support it (85).
+Next step: checks for these patterns, then a new run on a new seed with a new team review.
 
 `python -m ai.eval.explanations --rejudge <run>.json` now shows the judge where each
 fragment comes from (the rule for this pair, or which label and section); it has not
