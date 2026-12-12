@@ -23,6 +23,7 @@ import re
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -71,7 +72,52 @@ GROUP_WORDS: dict[str, tuple[str, ...]] = {
 }
 
 # A sentence that says the combination is fine contradicts the alert (NFR-03).
-REASSURANCE = ("безопасн", "не опасн", "без риска", "не представляет", "можно спокойно")
+REASSURANCE = (
+    "безопасн",
+    "не опасн",
+    "без риска",
+    "не представляет",
+    "можно спокойно",
+    "взаимодействия нет",
+    "взаимодействие отсутств",
+    "нет взаимодейств",
+    "нет клинически значим",
+    "не взаимодейств",
+    "незначим",
+    "не имеет клинического значения",
+)
+
+# Russian generic names, so that a sentence naming another medicine in Russian is caught
+# by the same filter in the API as in the evaluation (ai/eval/notes.py, RU_GENERIC).
+RUSSIAN_NAMES = {
+    "warfarin": "варфарин",
+    "apixaban": "апиксабан",
+    "rivaroxaban": "ривароксабан",
+    "ibuprofen": "ибупрофен",
+    "naproxen": "напроксен",
+    "diclofenac": "диклофенак",
+    "lisinopril": "лизиноприл",
+    "enalapril": "эналаприл",
+    "losartan": "лозартан",
+    "valsartan": "валсартан",
+    "spironolactone": "спиронолактон",
+    "amoxicillin": "амоксициллин",
+    "cefuroxime": "цефуроксим",
+    "azithromycin": "азитромицин",
+    "clarithromycin": "кларитромицин",
+    "ciprofloxacin": "ципрофлоксацин",
+    "levofloxacin": "левофлоксацин",
+    "atorvastatin": "аторвастатин",
+    "simvastatin": "симвастатин",
+    "omeprazole": "омепразол",
+    "paracetamol": "парацетамол",
+    "cetirizine": "цетиризин",
+    "metformin": "метформин",
+    "levothyroxine": "левотироксин",
+    "carbamazepine": "карбамазепин",
+    "sertraline": "сертралин",
+    "salbutamol": "сальбутамол",
+}
 
 # A sentence that tells the doctor to avoid the combination is a clinical instruction. The
 # quote it relies on must itself give that instruction: a pointer such as "Refer to the
@@ -80,6 +126,10 @@ REASSURANCE = ("безопасн", "не опасн", "без риска", "не
 DIRECTIVE_CLAIM = (
     "избег",
     "противопоказ",
+    "отмен",
+    "прекрат",
+    "прекращ",
+    "не принима",
     "не назнач",
     "не применя",
     "не сочета",
@@ -91,6 +141,7 @@ DIRECTIVE_CLAIM = (
 )
 DIRECTIVE_SOURCE = re.compile(
     r"\bavoid|\bcontraindicated\b|\bdo not\b|\bshould not\b|\bmust not\b"
+    r"|\bdiscontinu|\bstop\b|\bwithdraw"
     r"|\bnot (?:be )?(?:recommended|used|given|coadministered|administered|taken)\b"
     + "".join(f"|{stem}" for stem in DIRECTIVE_CLAIM)
 )
@@ -194,6 +245,13 @@ def _plain(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().casefold()
 
 
+def names_any(text: str, words: Iterable[str]) -> bool:
+    """True when `text` names one of `words` as a word, plural allowed: "arb" is found in
+    "ARBs" but not in "carbamazepine", "statin" in "statins" but not in "nystatin"."""
+    plain = _plain(text)
+    return any(re.search(rf"(?<![\w-]){re.escape(word)}(?:s|es)?(?![\w])", plain) for word in words)
+
+
 def evidence(
     alert: AlertFacts, passages: Iterable[Passage], max_distance: float = MAX_DISTANCE
 ) -> list[Passage]:
@@ -207,8 +265,7 @@ def evidence(
         if alert.other:
             # A passage of one label must speak about the other substance or its group.
             target = alert.other if passage.ingredient == alert.proposed else alert.proposed
-            words = GROUP_WORDS.get(target, (target,))
-            if not any(word in _plain(passage.text) for word in words):
+            if not names_any(passage.text, GROUP_WORDS.get(target, (target,))):
                 continue
         kept.append(passage)
     return kept[:PASSAGES]
@@ -282,7 +339,7 @@ def problem_of(
         # statement in an ibuprofen label does not explain ibuprofen with apixaban.
         label = passages[sentence.passage - 1].ingredient
         target = alert.other if label == alert.proposed else alert.proposed
-        if not any(word in quote for word in GROUP_WORDS.get(target, (target,))):
+        if not names_any(quote, GROUP_WORDS.get(target, (target,))):
             return f"the quote does not speak about {target}"
     # Medicines of the alert, and those the rule text names (such as the paracetamol it
     # recommends instead), may be mentioned; others named in a label passage may not.
@@ -314,7 +371,14 @@ def explain(
     similarity: Similarity | None = None,
     retries: int = 1,
 ) -> Explanation:
-    """Explain one alert from its evidence; the rule text whenever that is not possible."""
+    """Explain one alert from its evidence; the rule text whenever that is not possible.
+
+    Only interactions are explained: the evaluation covered them alone, and the checks of
+    sections and quotes are built for a pair of medicines. Allergy, contraindication,
+    duplication and dose alerts show the rule text.
+    """
+    if alert.kind != "interaction":
+        return fallback(alert, "Explanations are generated for interactions only", model=model)
     started = time.perf_counter()
     usable = evidence(alert, passages)
     if not usable:
@@ -372,19 +436,34 @@ def _end(text: str) -> str:
 Embed = Callable[[list[str]], list[list[float]]]
 
 
+# Hosts that keep the alert text on this machine (NFR-08): loopback, and the Mac host as
+# seen from a Docker container. The extraction call gets the same check in MED-34.
+LOCAL_MODEL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "host.docker.internal"})
+
+
 def ollama_embed(url: str, model: str, timeout: float = 60.0) -> Embed:
+    """Embeddings from the local model server, only on a local host and never through a
+    proxy: trust_env=False ignores HTTP_PROXY, which would apply even to 127.0.0.1."""
+
     def embed(texts: list[str]) -> list[list[float]]:
+        host = (urlsplit(url).hostname or "").lower()
+        if host not in LOCAL_MODEL_HOSTS:
+            raise ModelUnavailable(f"The embedding model host {host!r} is not local (NFR-08)")
+        body = {"model": model, "input": texts, "keep_alive": "30m"}
         try:
-            response = httpx.post(
-                f"{url}/api/embed",
-                json={"model": model, "input": texts, "keep_alive": "30m"},
-                timeout=timeout,
-            )
+            with httpx.Client(timeout=timeout, trust_env=False) as client:
+                response = client.post(f"{url.rstrip('/')}/api/embed", json=body)
         except httpx.HTTPError as error:
             raise ModelUnavailable(f"The embedding model is not reachable: {error}") from error
         if response.status_code != 200:
             raise ModelUnavailable(f"The embedding model answered {response.status_code}")
-        return response.json()["embeddings"]
+        try:
+            vectors = response.json().get("embeddings")
+        except (ValueError, AttributeError) as error:
+            raise ModelUnavailable("The embedding model gave an unusable answer") from error
+        if not isinstance(vectors, list) or len(vectors) != len(texts):
+            raise ModelUnavailable("The embedding model gave an unusable answer")
+        return vectors
 
     return embed
 
