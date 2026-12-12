@@ -9,9 +9,14 @@ Status, in this order:
 
 - `risk`: a critical alert that no doctor has answered, or a critical risk a doctor
   accepted (it stays in the regimen);
-- `to_check`: a review-level alert that no doctor has answered, or a patient-reported
-  history entry that no doctor has confirmed yet;
+- `to_check`: a review-level alert that no doctor has answered, a patient-reported
+  history entry that no doctor has confirmed yet, or a check that could not be completed
+  (NFR-04): a prescription checked with missing data, a medicine or allergy that is not
+  mapped to a substance, or a diagnosis without an ICD-10 code;
 - `normal`: none of the above.
+
+Alerts of a prescription that the doctor cancelled no longer count: the medicine is not
+given, so its other unanswered alerts do not keep the patient at risk.
 """
 
 from datetime import UTC, date, datetime
@@ -20,7 +25,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import Text, and_, case, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import audit
@@ -32,6 +37,7 @@ from app.models import (
     Decision,
     DecisionAction,
     Doctor,
+    EntryKind,
     EntrySource,
     EntryStatus,
     HistoryEntry,
@@ -73,13 +79,26 @@ class PatientListOut(BaseModel):
 # subplan), not a lookup per patient, so 10,000 patients stay well under a second.
 
 
+def _cancelled():
+    """Prescriptions the doctor cancelled after one of their alerts."""
+    return (
+        select(Alert.prescription_id)
+        .join(Decision, Decision.alert_id == Alert.id)
+        .where(Decision.action == DecisionAction.CANCEL)
+    )
+
+
 def _with_unanswered(severity: Severity):
     """Patients with an alert of this level that no doctor has answered."""
     return (
         select(Prescription.patient_id)
         .join(Alert, Alert.prescription_id == Prescription.id)
         .outerjoin(Decision, Decision.alert_id == Alert.id)
-        .where(Alert.severity == severity, Decision.id.is_(None))
+        .where(
+            Alert.severity == severity,
+            Decision.id.is_(None),
+            Prescription.id.not_in(_cancelled()),
+        )
     )
 
 
@@ -88,7 +107,44 @@ def _with_accepted_critical():
         select(Prescription.patient_id)
         .join(Alert, Alert.prescription_id == Prescription.id)
         .join(Decision, Decision.alert_id == Alert.id)
-        .where(Alert.severity == Severity.CRITICAL, Decision.action == DecisionAction.ACCEPT_RISK)
+        .where(
+            Alert.severity == Severity.CRITICAL,
+            Decision.action == DecisionAction.ACCEPT_RISK,
+            Prescription.id.not_in(_cancelled()),
+        )
+    )
+
+
+def _with_incomplete_check():
+    """Patients with a prescription whose check could not cover everything (NFR-04).
+
+    `check_gaps` is a JSON list; compared as text, so an empty list or a JSON null is no gap.
+    """
+    gaps = cast(Prescription.check_gaps, Text)
+    return select(Prescription.patient_id).where(
+        Prescription.id.not_in(_cancelled()),
+        or_(
+            Prescription.check_summary == "insufficient_data",
+            and_(gaps.is_not(None), gaps.not_in(["[]", "null"])),
+        ),
+    )
+
+
+def _with_unmapped_entries():
+    """Patients whose chart the check cannot fully read: a medicine or allergy without a
+    substance, or a diagnosis without an ICD-10 code."""
+    return select(HistoryEntry.patient_id).where(
+        HistoryEntry.status == EntryStatus.ACTIVE,
+        or_(
+            and_(
+                HistoryEntry.kind.in_([EntryKind.MEDICATION, EntryKind.ALLERGY]),
+                HistoryEntry.drug_id.is_(None),
+            ),
+            and_(
+                HistoryEntry.kind == EntryKind.CONDITION,
+                or_(HistoryEntry.code.is_(None), func.trim(HistoryEntry.code) == ""),
+            ),
+        ),
     )
 
 
@@ -113,6 +169,8 @@ def status_expression():
             or_(
                 Patient.id.in_(_with_unanswered(Severity.REVIEW)),
                 Patient.id.in_(_with_reported_unconfirmed()),
+                Patient.id.in_(_with_incomplete_check()),
+                Patient.id.in_(_with_unmapped_entries()),
             ),
             PatientStatus.TO_CHECK.value,
         ),
