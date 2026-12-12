@@ -99,7 +99,7 @@ export default function DoctorHome() {
                   <BookmarkIcon size={18} />
                   Открыть карту
                 </button>
-                <Link href="/doctor/visit" className={styles.primary}>
+                <Link href="/doctor/visit" className={styles.primary} onClick={() => setSelectedId(nextPatient.id)}>
                   Начать приём
                   <ArrowRightIcon size={18} />
                 </Link>

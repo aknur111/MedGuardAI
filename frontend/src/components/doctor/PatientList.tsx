@@ -101,6 +101,7 @@ export default function PatientList() {
 }
 
 function Preview({ patient }: { patient: MockPatient }) {
+  const { setSelectedId } = useDoctor();
   return (
     <>
       <div className={styles.previewHead}>
@@ -130,7 +131,7 @@ function Preview({ patient }: { patient: MockPatient }) {
           <BookmarkIcon size={18} />
           Открыть карту
         </button>
-        <Link href="/doctor/visit" className={styles.primary}>
+        <Link href="/doctor/visit" className={styles.primary} onClick={() => setSelectedId(patient.id)}>
           Начать приём
           <ArrowRightIcon size={18} />
         </Link>
