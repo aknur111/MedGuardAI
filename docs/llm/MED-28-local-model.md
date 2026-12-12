@@ -71,7 +71,7 @@ Tests of the client and the report run without Ollama: `cd ai && .venv/bin/pytes
 
 ## Results and decision
 
-Full numbers: [latency-report.md](latency-report.md). Measured on Google Colab with a Tesla T4 GPU. The numbers compare the models fairly with each other; the absolute times on the demo laptop must be measured once more with the same command before the demo (NFR-18).
+Full numbers: [latency-report.md](latency-report.md). Measured on Google Colab with a Tesla T4 GPU. The numbers compare the models fairly with each other; the absolute times on the demo laptop were measured with the same command on 12 December 2026 ([latency-report-m4.md](latency-report-m4.md), Apple M4, 16 GB, Ollama 0.40.21): extraction p50 / p95 11.0 / 14.2 s, explanation 3.0 / 3.3 s, cold start 7.6 s, 4.1 GB, valid JSON 100 %. Both targets are met on the laptop (NFR-01, NFR-18). It found 12 of 19 expected medicines and allergies in the 8 short benchmark notes, against 16 on Colab: Ollama on the Mac runs the model on MLX, not llama.cpp. The 80 annotated notes of `docs/eval/extraction-seed2031.md` (branch MED-34), also run on the laptop, give F1 0.97 for medicines and 1.00 for allergies.
 
 | Model | Extraction p95 | Explanation p95 | Valid JSON | Expected entities found | Memory |
 |---|---|---|---|---|---|
