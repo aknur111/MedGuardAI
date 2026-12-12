@@ -218,9 +218,15 @@ def world(database_url, alembic_config, monkeypatch):
     def no_model(system, prompt, schema):
         raise extraction.ModelUnavailable("No language model in the tests")
 
+    from app.api.explanations import Models, get_models
+
+    def no_embeddings(texts):
+        raise extraction.ModelUnavailable("No embedding model in the tests")
+
     app = create_app()
     # Tests never reach a real model; a test that needs answers sets its own fake.
     app.dependency_overrides[get_chat] = lambda: no_model
+    app.dependency_overrides[get_models] = lambda: Models(no_model, no_embeddings, "none")
     with TestClient(app) as client:
         yield World(client, get_engine(), password, patient_ids, drug_ids)
     get_engine().dispose()
