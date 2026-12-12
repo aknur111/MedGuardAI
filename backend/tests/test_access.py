@@ -38,6 +38,7 @@ MATRIX = {
     ("post", "/schedules/{schedule_id}/approve"): {"doctor_a"},
     ("post", "/patients/{patient_id}/profile"): {"patient_a"},
     ("get", "/icd10"): {"doctor_a", "doctor_b", "patient_a", "patient_b"},
+    ("get", "/drugs"): {"doctor_a", "doctor_b"},
     ("get", "/patients/{patient_id}/history"): {"doctor_a", "patient_a"},
     ("post", "/patients/{patient_id}/history"): {"patient_a"},
     ("post", "/history/{entry_id}"): {"patient_a"},
