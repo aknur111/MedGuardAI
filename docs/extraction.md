@@ -53,26 +53,30 @@ matched once; suggesting a negated mention is a false positive.
 
 ## Results
 
-Held-out test set, 80 notes, qwen3.5:4b on a Colab T4 (full tables and every error in
-`docs/eval/extraction-report.md`, dev set in `docs/eval/extraction-dev.md`).
+Held-out test set, 80 notes, qwen3.5:4b on a Colab T4: the **first run**, made before any
+test error had been seen (`docs/eval/extraction-report.md`; dev set in
+`docs/eval/extraction-dev.md`).
 
-| Kind | F1, first prompt | F1, current prompt |
-|---|---|---|
-| medication | 0.99 | 0.98 |
-| allergy | 0.94 | 1.00 |
-| condition | 0.81 | 0.99 |
-| observation | 0.98 | 0.95 |
+| Kind | Precision | Recall | F1 |
+|---|---|---|---|
+| medication | 0.99 | 0.99 | 0.99 |
+| allergy | 1.00 | 0.88 | 0.94 |
+| condition | 0.70 | 0.97 | 0.81 |
+| observation | 0.98 | 0.99 | 0.98 |
 
-All answers validated against the schema; latency per note median 4.8 s, p95 6.6 s.
-FR-17 (F1 >= 0.80 for medicines and allergies) is met.
+All answers validated against the schema; latency per note median 5.4 s, p95 7.3 s.
+FR-17 (F1 >= 0.80 for medicines and allergies) is met on these held-out figures.
 
 The first prompt suggested complaints ("головная боль", "изжога") as conditions (48 of
 49 condition false positives), missed the short allergy form "На спиронолактон одышка"
-and the abbreviation "БА". Three rules were added to the prompt from the errors of the
-**dev** set, which showed the same patterns: complaints are not conditions,
-abbreviations of diagnoses are conditions, "На <лекарство> <реакция>" is an allergy. The
-test set was then run once more. Its errors had been seen after the first run, so the
-second test figure is slightly optimistic; the dev and test errors were the same kind.
+and the abbreviation "БА". Three rules were added to the prompt: complaints are not
+conditions, abbreviations of diagnoses are conditions, "На <лекарство> <реакция>" is an
+allergy. The example of the last rule is a phrase of test note N027, and the test errors
+had been seen, so the test set is no longer held-out for the current prompt. Its second
+run (F1 0.98 medication, 1.00 allergy, 0.99 condition, 0.95 observation;
+`docs/eval/extraction-test-rerun.md`) only shows that the rules work on the notes they
+were written from. A held-out figure for the current prompt needs new notes from another
+seed, which is planned with the next model run.
 
 What remains: blood pressure and pulse are now missed 10 times (observation recall
 0.92), and five medicines were missed once each. Both stay suggestions the doctor can
