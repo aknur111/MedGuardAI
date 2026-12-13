@@ -22,6 +22,7 @@ from argon2 import PasswordHasher  # noqa: E402
 from sqlalchemy import create_engine, func, select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from app import drug_names  # noqa: E402
 from app import models as m  # noqa: E402
 
 ASTANA = timezone(timedelta(hours=5))
@@ -38,13 +39,13 @@ def _full_name(rng: random.Random, sex: str) -> str:
 
 def _drugs(session: Session) -> dict[str, m.Drug]:
     drugs = {}
-    for ingredient, (drug_class, brands) in catalog.DRUGS.items():
+    for ingredient, (drug_class, _) in catalog.DRUGS.items():
         drug = m.Drug(ingredient=ingredient, drug_class=drug_class)
         session.add(drug)
-        session.flush()
-        session.add(m.DrugName(drug_id=drug.id, name=ingredient, is_brand=False))
-        session.add_all(m.DrugName(drug_id=drug.id, name=b, is_brand=True) for b in brands)
         drugs[ingredient] = drug
+    session.flush()
+    # Latin, Russian generic and brand names of every substance (MED-31).
+    drug_names.sync_names(session)
     return drugs
 
 
