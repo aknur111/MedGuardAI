@@ -101,3 +101,18 @@ apart from an invalid answer.
 
 Limits of this evaluation: the notes are synthetic and more regular than real ones, so
 the figures are an upper bound until the pilot clinic's notes can be annotated (MED-21).
+
+## Entities typed by the doctor and ICD-10 aliases
+
+An entity that the doctor adds or edits by hand on `POST /visits/{id}/entities` gets its
+substance or ICD-10 code from its name in the same way as a suggestion (`app/mapping.py`),
+unless the doctor chose one. Before, a medicine typed by hand stayed "not recognised" and a
+diagnosis such as "Острый тонзиллит" had no code, so every check reported insufficient data
+(found by Nuray when testing the MED-35 screen).
+
+The ICD-10 table (`app/icd10.py`) now also has common outpatient diagnoses (acute
+tonsillitis, pharyngitis, bronchitis, sinusitis, upper respiratory infection, pneumonia,
+otitis, cystitis, GERD, migraine and others) and a list of aliases that doctors write:
+"ОРВИ", "ангина", "АГ", "ИБС", "СД 2", "Хр. гастрит", "ГЭРБ". An alias matches only as a
+whole word, so "аг" is not found in "диагноз", and the longest match wins, so "хронический
+тонзиллит" is J35.0, not the acute J03.9.
