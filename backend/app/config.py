@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     llm_model: str = "qwen3.5:4b"
     llm_timeout_seconds: float = 120.0
     embed_model: str = "bge-m3"
+    # Explanations of alerts written by the model (MED-33). Off by default: in the team
+    # review 17 of 88 shown sentences were unsupported (FR-32 target 5 %), so the doctor
+    # sees the rule text unless GENERATED_EXPLANATIONS=true.
+    generated_explanations: bool = False
 
 
 @lru_cache
