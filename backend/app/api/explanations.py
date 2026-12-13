@@ -5,6 +5,10 @@ label passages of the two substances are retrieved, the local model writes a sho
 citing them, and every sentence is checked (see `app.explanation`). The alert itself is
 never changed (NFR-03). When the model is not running, the rule text is returned and
 nothing is stored, so a later call can still produce the explanation.
+
+Generated explanations are off unless `GENERATED_EXPLANATIONS=true` (FR-32 is not met
+yet, see docs/explanations.md). While they are off the rule text is returned, the model
+is not called, nothing is stored and stored explanations are not shown.
 """
 
 from dataclasses import dataclass
@@ -34,6 +38,7 @@ from app.models import (
 
 router = APIRouter(tags=["safety check"])
 
+GENERATION_OFF = "Generated explanations are turned off (GENERATED_EXPLANATIONS)"
 GENERIC_MECHANISMS = {mechanism for mechanism, _ in knowledge.GENERIC_TEXT.values()}
 
 
@@ -182,6 +187,21 @@ def explain_alert(
     if prescription is None:
         raise HTTPException(403, "No access to this alert")  # same answer as no access
     accessible_patient(prescription.patient_id, user, session)
+
+    if not get_settings().generated_explanations:
+        facts = alert_facts(session, alert, prescription)
+        audit.record(session, user, "explain_alert", object_type="alert", object_id=alert.id)
+        session.commit()
+        return ExplanationOut(
+            alert_id=alert.id,
+            mode="fallback",
+            text=facts.rule_text,
+            reason=GENERATION_OFF,
+            model="",
+            passages=[],
+            stored=False,
+            created_at=None,
+        )
 
     stored = session.scalar(select(AlertExplanation).where(AlertExplanation.alert_id == alert.id))
     if stored is not None:

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app import audit
 from app.api.deps import SessionDep, require_roles
 from app.api.patients import AccessiblePatient, ClinicalUser, accessible_patient
+from app.config import get_settings
 from app.engine.engine import run_checks
 from app.engine.types import Finding, Proposal
 from app.models import (
@@ -122,12 +123,19 @@ def _prescription_out(session: Session, prescription: Prescription) -> Prescript
             select(Decision).where(Decision.alert_id.in_([a.id for a in alerts]))
         )
     }
-    explanations = {
-        row.alert_id: row
-        for row in session.scalars(
-            select(AlertExplanation).where(AlertExplanation.alert_id.in_([a.id for a in alerts]))
-        )
-    }
+    # Stored explanations are shown only while generation is on (MED-33, FR-32).
+    explanations = (
+        {
+            row.alert_id: row
+            for row in session.scalars(
+                select(AlertExplanation).where(
+                    AlertExplanation.alert_id.in_([a.id for a in alerts])
+                )
+            )
+        }
+        if get_settings().generated_explanations
+        else {}
+    )
     items = [
         AlertOut(
             id=alert.id,
