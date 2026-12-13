@@ -5,6 +5,22 @@ retrieved label passage; the model can only explain, it cannot add, remove or ch
 alert; without a supporting passage the plain rule text is shown. NFR-03: the model never
 creates or removes an alert.
 
+## Setting: generated explanations are off by default
+
+FR-32 is not met yet: in the team review 17 of 88 shown sentences were unsupported
+(19.3 %, target 5 %; see Results). The team agreed to merge with this documented as a
+limitation and to show only the rule text by default.
+
+- `GENERATED_EXPLANATIONS=false` (default): `POST /alerts/{alert_id}/explanation`
+  returns the rule text (mechanism and recommendation) with `mode: "fallback"`,
+  `stored: false` and the reason "Generated explanations are turned off". The model is
+  not called, nothing is stored, and `GET /prescriptions/{id}` does not show stored
+  explanations (`explanation` and `explanation_mode` are `null`). The call is audited.
+- `GENERATED_EXPLANATIONS=true`: the flow below. Use it for evaluation, not for doctors,
+  until a new run on a new seed with a team review meets the 5 % target.
+
+Set it in `.env` (`docker-compose.yml` passes it to the API).
+
 ## Flow
 
 1. The engine raises the alert as before. Nothing in this task touches it.
@@ -58,6 +74,9 @@ creates or removes an alert.
 - the alert rows are byte-for-byte the same before and after an explanation, and the
   alerts of a prescription are the same with and without a model (NFR-03);
 - access: a doctor of another clinic gets 403.
+- the setting: by default the rule text is returned, the model is not asked and nothing
+  is stored; an explanation stored while generation was on is not shown after it is
+  turned off, neither by the endpoint nor in `GET /prescriptions/{id}`.
 
 ## Evaluation
 
