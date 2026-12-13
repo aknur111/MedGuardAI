@@ -11,13 +11,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
 from app import audit, extraction, icd10
 from app.api.deps import SessionDep
 from app.api.visits import DoctorUser, OwnVisit
 from app.config import get_settings
-from app.models import Drug, DrugName, EntitySuggestion, VisitVersion
+from app.mapping import condition_code, drug_for, drug_names
+from app.models import EntitySuggestion, VisitVersion
 
 router = APIRouter(tags=["visit record"])
 
@@ -64,28 +64,6 @@ class ExtractionOut(BaseModel):
     negated: list[str]
 
 
-def drug_names(session: Session) -> dict[str, int]:
-    names = {extraction.normalise(d.ingredient): d.id for d in session.scalars(select(Drug))}
-    for row in session.scalars(select(DrugName)):
-        names[extraction.normalise(row.name)] = row.drug_id
-    return {name: drug_id for name, drug_id in names.items() if name}
-
-
-def class_representative(session: Session, drug_class: str) -> int | None:
-    """A drug of the class, so that a group allergy carries the class to the engine."""
-    query = select(Drug.id).where(Drug.drug_class == drug_class).order_by(Drug.id).limit(1)
-    return session.scalar(query)
-
-
-def condition_code(text: str) -> str | None:
-    """The ICD-10 code whose Russian name is written in the text, most specific first."""
-    plain = extraction.normalise(text)
-    matches = [
-        (code, name) for code, name in icd10.NAMES.items() if extraction.normalise(name) in plain
-    ]
-    return max(matches, key=lambda item: (len(item[1]), len(item[0])))[0] if matches else None
-
-
 def suggestion_out(row: EntitySuggestion) -> SuggestionOut:
     entry_kind = extraction.ENTRY_KIND[row.kind]
     return SuggestionOut(
@@ -123,10 +101,7 @@ def extract_entities(
     for entity in result.entities:
         drug_id = code = None
         if entity.kind in ("medication", "allergy"):
-            drug_id = extraction.match_drug(entity.text, names)
-            if drug_id is None and entity.kind == "allergy":
-                group = extraction.match_group(entity.text)
-                drug_id = class_representative(session, group) if group else None
+            drug_id = drug_for(session, entity.text, names, allergy=entity.kind == "allergy")
         if entity.kind == "condition":
             code = condition_code(entity.text)
         rows.append(

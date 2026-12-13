@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import audit
+from app import audit, mapping
 from app.api.deps import SessionDep, require_roles
 from app.api.patients import AccessiblePatient, accessible_patient
 from app.models import (
@@ -301,6 +301,17 @@ def decide_entities(
     body: EntitiesIn, visit: OwnVisit, user: DoctorUser, session: SessionDep
 ) -> EntitiesOut:
     """Store the confirmed and edited entities in the history; rejected ones are not stored."""
+    # A medicine, allergy or diagnosis typed by hand gets its substance or ICD-10 code
+    # from its name, the same way a suggestion does, unless the doctor chose one.
+    names: dict[str, int] | None = None
+    for item in body.entities:
+        if item.drug_id is None and item.kind in (EntryKind.MEDICATION, EntryKind.ALLERGY):
+            names = names if names is not None else mapping.drug_names(session)
+            item.drug_id = mapping.drug_for(
+                session, item.title, names, allergy=item.kind == EntryKind.ALLERGY
+            )
+        if item.code is None and item.kind in (EntryKind.CONDITION, EntryKind.PAST_ILLNESS):
+            item.code = mapping.condition_code(item.title)
     wanted = {item.drug_id for item in body.entities if item.drug_id is not None}
     known = set(session.scalars(select(Drug.id).where(Drug.id.in_(wanted))))
     if wanted - known:
