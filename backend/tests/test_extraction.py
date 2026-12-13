@@ -284,7 +284,7 @@ def test_suggestions_are_mapped_to_drugs_classes_and_codes(world, visit):
     assert (
         found["Лизиноприл"]["dose"] == "10 мг" and found["Лизиноприл"]["entry_kind"] == "medication"
     )
-    assert found["АГ 2 ст"]["code"] is None  # an abbreviation, no ICD-10 name in the text
+    assert found["АГ 2 ст"]["code"] == "I10"  # an abbreviation, matched as a whole word
     # A group allergy points to a drug of the class, so the engine checks the whole class.
     assert found["пенициллины"]["drug_id"] == world.drug_ids["amoxicillin"]
     assert body["negated"] == ["Аллергии на другие препараты"]
@@ -469,4 +469,6 @@ def test_conditions_get_the_most_specific_icd10_code():
 
     assert condition_code("Хронический гастрит в ремиссии") == "K29.5"
     assert condition_code("сахарный диабет 2 типа") == "E11.9"
-    assert condition_code("АГ 2 ст") is None
+    # Abbreviations are aliases matched as whole words, so "аг" is not found in "диагноз".
+    assert condition_code("АГ 2 ст") == "I10"
+    assert condition_code("Диагноз уточняется") is None
