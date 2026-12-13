@@ -212,6 +212,15 @@ def world(database_url, alembic_config, monkeypatch):
         seed_curated(session)
         session.commit()
 
-    with TestClient(create_app()) as client:
+    from app import extraction
+    from app.api.extraction import get_chat
+
+    def no_model(system, prompt, schema):
+        raise extraction.ModelUnavailable("No language model in the tests")
+
+    app = create_app()
+    # Tests never reach a real model; a test that needs answers sets its own fake.
+    app.dependency_overrides[get_chat] = lambda: no_model
+    with TestClient(app) as client:
         yield World(client, get_engine(), password, patient_ids, drug_ids)
     get_engine().dispose()
