@@ -417,6 +417,30 @@ class Alert(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class AlertExplanation(Base):
+    """The doctor-facing text of an alert (MED-33, FR-32).
+
+    Kept apart from the alert so that the model cannot touch what the engine decided
+    (NFR-03). `mode` is "generated" when the text comes from the model and was checked
+    against the cited label passages, "fallback" when the rule text is shown instead.
+    """
+
+    __tablename__ = "alert_explanations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id"), unique=True)
+    mode: Mapped[str] = mapped_column(String(10))
+    text: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(String(300))
+    model: Mapped[str] = mapped_column(String(100))
+    # label_chunks ids the text cites, and every sentence the model wrote with its check.
+    passage_ids: Mapped[list[int]] = mapped_column(JSON)
+    sentences: Mapped[list[dict]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    __table_args__ = (CheckConstraint("mode in ('generated', 'fallback')", name="mode_value"),)
+
+
 class Decision(Base):
     __tablename__ = "decisions"
 

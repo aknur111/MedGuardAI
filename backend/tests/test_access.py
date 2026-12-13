@@ -25,6 +25,7 @@ MATRIX = {
     ("post", "/patients/{patient_id}/prescriptions"): {"doctor_a"},
     ("get", "/prescriptions/{prescription_id}"): {"doctor_a", "patient_a"},
     ("post", "/alerts/{alert_id}/decision"): {"doctor_a"},
+    ("post", "/alerts/{alert_id}/explanation"): {"doctor_a"},
     ("post", "/patients/{patient_id}/visits"): {"doctor_a"},
     ("get", "/patients/{patient_id}/visits"): {"doctor_a"},
     ("get", "/visits/{visit_id}"): {"doctor_a"},
