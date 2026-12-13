@@ -268,6 +268,18 @@ def with_models(world, fake):
     world.client.app.dependency_overrides[get_models] = fake.models
 
 
+def generation(monkeypatch, on):
+    from app.config import get_settings
+
+    monkeypatch.setenv("GENERATED_EXPLANATIONS", "true" if on else "false")
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def generation_on(world, monkeypatch):
+    generation(monkeypatch, True)
+
+
 def add_label(world, ingredient, text):
     from app.models import LabelChunk
 
@@ -294,7 +306,7 @@ def critical_alert(world):
     return created, alert
 
 
-def test_the_api_stores_a_checked_explanation_once(world):
+def test_the_api_stores_a_checked_explanation_once(world, generation_on):
     from app.models import Alert, AlertExplanation, AuditEvent
 
     chunk_id = add_label(world, "warfarin", LABEL.text)
@@ -334,7 +346,7 @@ def test_the_api_stores_a_checked_explanation_once(world):
     assert events == 1
 
 
-def test_without_a_model_the_rule_text_is_returned_and_not_stored(world):
+def test_without_a_model_the_rule_text_is_returned_and_not_stored(world, generation_on):
     from app.models import AlertExplanation
 
     add_label(world, "warfarin", LABEL.text)
@@ -352,7 +364,7 @@ def test_without_a_model_the_rule_text_is_returned_and_not_stored(world):
         assert session.scalar(select(func.count()).select_from(AlertExplanation)) == 0
 
 
-def test_without_label_passages_the_fallback_is_stored(world):
+def test_without_label_passages_the_fallback_is_stored(world, generation_on):
     _, alert = critical_alert(world)
     fake = FakeModels({"sentences": [sentence("Риск серьёзного кровотечения возрастает.")]})
     with_models(world, fake)
@@ -363,6 +375,52 @@ def test_without_label_passages_the_fallback_is_stored(world):
 
     assert body["mode"] == "fallback" and body["stored"] is True
     assert "No label passage" in body["reason"] and fake.chats == 0
+
+
+def test_by_default_only_the_rule_text_is_shown(world):
+    """FR-32 is not met yet: unless GENERATED_EXPLANATIONS=true the model is not asked."""
+    from app.models import AlertExplanation, AuditEvent
+
+    add_label(world, "warfarin", LABEL.text)
+    created, alert = critical_alert(world)
+    fake = FakeModels({"sentences": [sentence("Риск серьёзного кровотечения возрастает.")]})
+    with_models(world, fake)
+    doctor = world.headers("doctor_a")
+
+    response = world.client.post(f"/alerts/{alert['id']}/explanation", headers=doctor)
+
+    body = response.json()
+    assert response.status_code == 200, response.text
+    assert body["mode"] == "fallback" and body["stored"] is False
+    assert body["text"] == f"{alert['mechanism']} {alert['recommendation']}"
+    assert "turned off" in body["reason"] and body["passages"] == []
+    assert fake.chats == 0
+    shown = world.client.get(f"/prescriptions/{created['id']}", headers=doctor).json()
+    assert next(a for a in shown["alerts"] if a["id"] == alert["id"])["explanation"] is None
+    with world.session() as session:
+        assert session.scalar(select(func.count()).select_from(AlertExplanation)) == 0
+        events = session.scalar(select(func.count()).where(AuditEvent.action == "explain_alert"))
+    assert events == 1
+
+
+def test_a_stored_explanation_is_hidden_once_generation_is_turned_off(world, monkeypatch):
+    add_label(world, "warfarin", LABEL.text)
+    created, alert = critical_alert(world)
+    fake = FakeModels({"sentences": [sentence("Риск серьёзного кровотечения возрастает.")]})
+    with_models(world, fake)
+    doctor = world.headers("doctor_a")
+    generation(monkeypatch, True)
+    generated = world.client.post(f"/alerts/{alert['id']}/explanation", headers=doctor).json()
+    assert generated["mode"] == "generated"
+
+    generation(monkeypatch, False)
+    body = world.client.post(f"/alerts/{alert['id']}/explanation", headers=doctor).json()
+    shown = world.client.get(f"/prescriptions/{created['id']}", headers=doctor).json()
+
+    assert body["mode"] == "fallback" and body["text"] != generated["text"]
+    shown_alert = next(a for a in shown["alerts"] if a["id"] == alert["id"])
+    assert shown_alert["explanation"] is None and shown_alert["explanation_mode"] is None
+    assert fake.chats == 1
 
 
 def test_the_alerts_are_the_same_with_and_without_the_model(world):
