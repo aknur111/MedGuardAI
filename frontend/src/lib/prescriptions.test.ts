@@ -4,6 +4,7 @@ import {
   commentError,
   counts,
   doseLine,
+  explanationModeText,
   infoAlerts,
   openAlerts,
   outcomeOf,
@@ -73,6 +74,13 @@ describe("columnOf", () => {
     expect(columnOf(prescription({ summary: "insufficient_data", gaps: ["нет диапазона"] }))).toBe("look");
   });
 
+  it("looks at the gaps themselves, not only at the summary", () => {
+    expect(columnOf(prescription({ summary: "no_findings", gaps: ["нет кода МКБ-10"] }))).toBe("look");
+    expect(columnOf(prescription({ summary: "alerts", gaps: ["нет диапазона"], alerts: [alert({ level: "informational" })] }))).toBe("look");
+    // A real alert still decides the column; the gap is shown on the card.
+    expect(columnOf(prescription({ summary: "alerts", gaps: ["нет диапазона"], alerts: [alert({ level: "review" })] }))).toBe("caution");
+  });
+
   it("keeps a medicine in its column after the risk is accepted (critical cannot be hidden)", () => {
     const p = prescription({ summary: "alerts", alerts: [alert({ decision: decision("accept_risk") })] });
     expect(columnOf(p)).toBe("no");
@@ -112,6 +120,14 @@ describe("counts and lists", () => {
     ];
     expect(counts(list)).toEqual({ ok: 1, caution: 1, no: 1, look: 1 });
     expect(infoAlerts(list).map((a) => a.id)).toEqual([7]);
+  });
+});
+
+describe("explanation mode", () => {
+  it("names how the explanation was made", () => {
+    expect(explanationModeText("generated")).toContain("модели");
+    expect(explanationModeText("fallback")).toContain("текст правила");
+    expect(explanationModeText(null)).toBe("Объяснение");
   });
 });
 

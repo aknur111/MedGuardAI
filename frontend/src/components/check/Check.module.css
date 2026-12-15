@@ -553,13 +553,46 @@ textarea.input {
   cursor: pointer;
 }
 
+.sourceFull {
+  min-width: 0;
+}
+
+.explainButton {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 4px 10px;
+  border: 1.5px solid #b8cbee;
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: #2c4a7a;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .explanation {
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   padding: 8px 10px;
   border-radius: 8px;
   background: var(--color-info-soft);
   color: #2c4a7a;
   font-size: 12.5px;
+}
+
+.explanation p {
+  margin: 2px 0 0;
+}
+
+.explanationMode {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.explanationSources {
+  color: #5a6f95;
+  font-size: 11.5px;
 }
 
 .clear {

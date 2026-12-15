@@ -105,14 +105,23 @@ export const KIND_LABEL: Record<RuleKind, string> = {
   dose: "доза",
 };
 
-// The column of a checked medicine: its worst alert decides (FR-27). Without alerts,
-// "no findings" is "can be prescribed", but missing data is never shown as safe.
+// The column of a checked medicine: its worst alert decides (FR-27). Without critical
+// or review alerts it is "can be prescribed" only when nothing was missing: a check
+// with gaps (insufficient data) is never shown as safe, whatever the summary says.
 export function columnOf(prescription: PrescriptionOut): Column {
   const levels = prescription.alerts.map((alert) => alert.level);
   if (levels.includes("critical")) return "no";
   if (levels.includes("review")) return "caution";
-  if (prescription.summary === "insufficient_data") return "look";
+  if (prescription.summary === "insufficient_data" || prescription.gaps.length > 0) return "look";
   return "ok";
+}
+
+// How an explanation was made (MED-33): checked text of the model, or the rule text
+// because the model was not available.
+export function explanationModeText(mode: string | null): string {
+  if (mode === "generated") return "Объяснение модели, проверено по источникам";
+  if (mode === "fallback") return "Модель недоступна — показан текст правила";
+  return "Объяснение";
 }
 
 // Alerts the doctor still has to answer: critical and review ones without a decision.

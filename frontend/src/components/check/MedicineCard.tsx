@@ -7,6 +7,7 @@ import {
   columnOf,
   commentError,
   doseLine,
+  explanationModeText,
   KIND_LABEL,
   LEVEL_LABEL,
   mainAlerts,
@@ -24,28 +25,34 @@ function capital(text: string) {
   return text ? text[0].toUpperCase() + text.slice(1) : text;
 }
 
-// One alert, compact as FR-28 asks: level, the two items, mechanism, the patient factor
-// and the action on two lines, the source with its version and date on a third.
-// «подробнее» shows the whole text and the model's explanation (MED-33).
+// One alert, compact as FR-28 asks: level, the two items and the action, then the
+// mechanism with the patient factor, then the source with version and date.
+// «подробнее» shows the whole rule text first; the model's explanation (MED-33) is a
+// separate step and always says how it was made.
 function AlertLines({ alert, proposed }: { alert: AlertOut; proposed: string }) {
   const [open, setOpen] = useState(false);
-  const [explanation, setExplanation] = useState<string | null>(alert.explanation);
+  const [explanation, setExplanation] = useState<{ text: string; mode: string | null; sources: string[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const reason = `${sentence(alert.mechanism)} ${sentence(alert.patient_factor)}`;
   const full = `${reason} → ${alert.recommendation}`;
 
-  async function toggle() {
-    const next = !open;
-    setOpen(next);
-    if (next && !explanation && !loading) {
-      setLoading(true);
-      try {
-        setExplanation((await api.explainAlert(alert.id)).text);
-      } catch {
-        setExplanation("Объяснение сейчас недоступно.");
-      } finally {
-        setLoading(false);
-      }
+  async function explain() {
+    if (alert.explanation) {
+      setExplanation({ text: alert.explanation, mode: alert.explanation_mode, sources: [] });
+      return;
+    }
+    setLoading(true);
+    try {
+      const answer = await api.explainAlert(alert.id);
+      setExplanation({
+        text: answer.text,
+        mode: answer.mode,
+        sources: answer.passages.map((p) => `${p.source}, ${p.section}`),
+      });
+    } catch {
+      setExplanation({ text: "Объяснение сейчас недоступно.", mode: null, sources: [] });
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -68,14 +75,25 @@ function AlertLines({ alert, proposed }: { alert: AlertOut; proposed: string }) 
         {reason}
       </p>
       <p className={styles.source}>
-        <span className={styles.sourceText} title={sourceLine(alert)}>
-          {sourceShort(alert)}
+        <span className={open ? styles.sourceFull : styles.sourceText} title={sourceLine(alert)}>
+          {open ? `Источник: ${sourceLine(alert)} · правило ${alert.rule_code}` : sourceShort(alert)}
         </span>
-        <button type="button" className={styles.inlineLink} onClick={toggle} aria-expanded={open}>
+        <button type="button" className={styles.inlineLink} onClick={() => setOpen(!open)} aria-expanded={open}>
           {open ? "свернуть" : "подробнее"}
         </button>
       </p>
-      {open && (loading ? <p className={styles.explanation}>Загружаем объяснение…</p> : explanation && <p className={styles.explanation}>{explanation}</p>)}
+      {open && !explanation && (
+        <button type="button" className={styles.explainButton} onClick={explain} disabled={loading}>
+          {loading ? "Модель пишет объяснение…" : "Объяснение модели"}
+        </button>
+      )}
+      {open && explanation && (
+        <div className={styles.explanation}>
+          <span className={styles.explanationMode}>{explanationModeText(explanation.mode)}</span>
+          <p>{explanation.text}</p>
+          {explanation.sources.length > 0 && <p className={styles.explanationSources}>По: {explanation.sources.join("; ")}</p>}
+        </div>
+      )}
     </div>
   );
 }
