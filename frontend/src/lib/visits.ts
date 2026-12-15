@@ -213,6 +213,21 @@ export function draftOf(suggestion: Suggestion): Draft {
   };
 }
 
+const isCondition = (kind: EntryKind) => kind === "condition" || kind === "past_illness";
+
+// A field of the edit form changed. Renaming a diagnosis clears the ICD-10 code that
+// belonged to the old name, unless the doctor has already typed a code of their own.
+export function withField(draft: Draft, initial: Draft, key: keyof Draft, value: string): Draft {
+  const next = { ...draft, [key]: value } as Draft;
+  if (key === "title" && isCondition(next.kind) && draft.code === initial.code && normalise(value.trim()) !== normalise(initial.title.trim())) {
+    next.code = "";
+  }
+  if (key === "title" && normalise(value.trim()) === normalise(initial.title.trim()) && draft.code === "" && isCondition(next.kind)) {
+    next.code = initial.code;
+  }
+  return next;
+}
+
 export const ICD_CODE = /^[A-Z][0-9]{2}(\.[0-9]{1,2})?$/;
 
 export function draftError(draft: Draft): string | null {
@@ -250,14 +265,19 @@ export function toEntities(
     };
     if (decision.state === "edit") {
       const draft = decision.draft;
-      const sameSubstance = draft.kind === suggestion.entry_kind && normalise(draft.title.trim()) === normalise(suggestion.text);
+      const sameName = normalise(draft.title.trim()) === normalise(suggestion.text);
+      const sameSubstance = draft.kind === suggestion.entry_kind && sameName;
+      const code = draft.code.trim().toUpperCase();
+      // The suggested code describes the suggested name: a renamed diagnosis keeps it only
+      // if the doctor typed it in again.
+      const keptOldCode = !sameName && suggestion.code !== null && code === suggestion.code;
       return {
         ...base,
         verdict: "edit",
         kind: draft.kind,
         title: draft.title.trim(),
         details: draft.details.trim() || null,
-        code: draft.code.trim().toUpperCase() || null,
+        code: keptOldCode ? null : code || null,
         // A renamed medicine is no longer the substance the system matched.
         drug_id: sameSubstance ? suggestion.drug_id : null,
       };

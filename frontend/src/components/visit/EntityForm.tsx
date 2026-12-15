@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { draftError, ENTRY_KIND_OPTIONS, type Draft } from "@/lib/visits";
+import { draftError, ENTRY_KIND_OPTIONS, withField, type Draft } from "@/lib/visits";
 import styles from "./Visit.module.css";
 
 // Edits one finding, or adds one by hand.
@@ -21,7 +21,7 @@ export default function EntityForm({
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const set = (key: keyof Draft) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setDraft({ ...draft, [key]: event.target.value });
+    setDraft(withField(draft, initial, key, event.target.value));
   const isCondition = draft.kind === "condition" || draft.kind === "past_illness";
   const renamed =
     warnRename !== undefined && draft.title.trim().toLocaleLowerCase("ru") !== warnRename.toLocaleLowerCase("ru");

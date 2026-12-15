@@ -10,6 +10,7 @@ import {
   toEntities,
   type Decision,
   type Suggestion,
+  withField,
 } from "./visits";
 
 function suggestion(over: Partial<Suggestion>): Suggestion {
@@ -87,6 +88,35 @@ describe("toEntities", () => {
     expect(entities).toEqual([
       { verdict: "confirm", kind: "allergy", title: "аспирин", code: null, drug_id: null, details: null, suggestion_id: null },
     ]);
+  });
+});
+
+describe("renaming a diagnosis", () => {
+  it("clears the old ICD-10 code in the form when the name changes", () => {
+    const initial = draftOf(tonsillitis);
+    const renamed = withField(initial, initial, "title", "острый фарингит");
+    expect(renamed.code).toBe("");
+    expect(withField(renamed, initial, "title", "острый тонзиллит").code).toBe("J03.9");
+  });
+
+  it("keeps a code the doctor typed for the new name", () => {
+    const initial = draftOf(tonsillitis);
+    let draft = withField(initial, initial, "title", "острый фарингит");
+    draft = withField(draft, initial, "code", "J02.9");
+    draft = withField(draft, initial, "title", "острый фарингит, стрептококковый");
+    expect(draft.code).toBe("J02.9");
+  });
+
+  it("does not send the old code for a renamed diagnosis", () => {
+    const draft = { ...draftOf(tonsillitis), title: "острый фарингит" };
+    const [entity] = toEntities([tonsillitis], [{ state: "edit", draft }]);
+    expect(entity).toMatchObject({ title: "острый фарингит", code: null });
+  });
+
+  it("keeps the code when only the details change", () => {
+    const draft = { ...draftOf(tonsillitis), details: "предварительный" };
+    const [entity] = toEntities([tonsillitis], [{ state: "edit", draft }]);
+    expect(entity.code).toBe("J03.9");
   });
 });
 
