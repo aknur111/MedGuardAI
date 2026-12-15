@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Avatar from "@/components/Avatar";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, USE_MOCKS } from "@/lib/api";
 import type { PatientListItem } from "@/lib/patients";
 
 // Namesakes are common; the birth date tells them apart.
@@ -38,8 +38,14 @@ export default function PatientPicker({
       .then(({ items }) => {
         if (cancelled) return;
         const preferred = items.find((item) => item.id === preferredId);
-        if (preferred) onChange(preferred);
-        else setOpen(true);
+        if (preferred) return onChange(preferred);
+        if (preferredId === null || USE_MOCKS) return setOpen(true);
+        // Chosen on another screen but not on the first page of the list: open that
+        // very patient by id rather than someone else.
+        return api.patient(preferredId).then((p) => {
+          if (cancelled) return;
+          onChange({ id: p.id, full_name: p.full_name, birth_date: p.birth_date, sex: p.sex as "f" | "m", status: "normal", next_appointment: null });
+        });
       })
       .catch(() => !cancelled && setOpen(true));
     return () => {
