@@ -5,8 +5,9 @@
 // NEXT_PUBLIC_USE_MOCKS  "true" (default) answers with fake data, "false" calls the API
 
 import { MOCK_USERS } from "./mock";
+import type { DoctorAppointment, HistoryItem, PatientListItem, PatientOut, PatientStatus } from "./patients";
 import { isRole, type Role } from "./roles";
-import { replaceToken } from "./session";
+import { clearSession, readSession, replaceToken } from "./session";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 export const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS !== "false";
@@ -55,10 +56,19 @@ export async function request<T>(path: string, { method = "GET", body, token }: 
     } catch {
       // The body was not JSON; keep the status text.
     }
+    // An expired or revoked session: the role layout sends the user to sign in again.
+    if (response.status === 401 && token) clearSession();
     throw new ApiError(response.status, detail);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+// The token of the signed-in user, for the calls of the screens.
+function token(): string {
+  const session = readSession();
+  if (!session) throw new ApiError(401, "Войдите снова");
+  return session.token;
 }
 
 function wait(ms: number) {
@@ -87,5 +97,28 @@ export const api = {
   async logout(token: string): Promise<void> {
     if (USE_MOCKS) return;
     await request<void>("/auth/logout", { method: "POST", token });
+  },
+
+  // The calls below are for the API mode; in demo mode the screens use lib/doctorData.
+
+  // GET /patients (MED-41): the doctor's patients, search by name and status.
+  async listPatients(q = "", status?: PatientStatus): Promise<{ total: number; items: PatientListItem[] }> {
+    const params = new URLSearchParams({ q, limit: "50" });
+    if (status) params.set("status", status);
+    return request(`/patients?${params}`, { token: token() });
+  },
+
+  async patient(patientId: number): Promise<PatientOut> {
+    return request(`/patients/${patientId}`, { token: token() });
+  },
+
+  // GET /patients/{id}/history (MED-45): every entry with its source label.
+  async patientHistory(patientId: number): Promise<HistoryItem[]> {
+    return request(`/patients/${patientId}/history`, { token: token() });
+  },
+
+  // GET /appointments (MED-47): the doctor's booked slots for a day or a week.
+  async doctorAppointments(day: string, days = 1): Promise<DoctorAppointment[]> {
+    return request(`/appointments?${new URLSearchParams({ day, days: String(days) })}`, { token: token() });
   },
 };

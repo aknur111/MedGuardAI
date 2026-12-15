@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Avatar from "@/components/Avatar";
 import {
   AlertTriangleIcon,
@@ -17,7 +17,8 @@ import {
   PillIcon,
   StethoscopeIcon,
 } from "@/components/icons";
-import { MOCK_DAY, MOCK_NOW, MOCK_PATIENTS, MOCK_TODAY } from "@/lib/mock";
+import { ApiError } from "@/lib/api";
+import { dateText, loadDay, loadPreview, todayISO, type Day, type Preview } from "@/lib/doctorData";
 import { UNKNOWN, useSession } from "@/lib/session";
 import { ageText, minutesWord, shortName } from "@/lib/text";
 import { useDoctor } from "./DoctorContext";
@@ -38,22 +39,47 @@ function minutesBetween(from: string, to: string) {
   return th * 60 + tm - (fh * 60 + fm);
 }
 
-function patientById(id: number) {
-  return MOCK_PATIENTS.find((patient) => patient.id === id);
-}
-
 export default function DoctorHome() {
   const state = useSession();
   const router = useRouter();
   const { setSelectedId } = useDoctor();
   const [offset, setOffset] = useState(0);
+  const [day, setDay] = useState<Day | null>(null);
+  const [dayError, setDayError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+
+  // The day comes from the same source as the patients it opens: fake data in demo
+  // mode, GET /appointments in API mode.
+  useEffect(() => {
+    let cancelled = false;
+    loadDay()
+      .then((loaded) => !cancelled && setDay(loaded))
+      .catch((caught) => !cancelled && setDayError(caught instanceof ApiError ? caught.message : "Не удалось загрузить приёмы"));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const firstName = state === UNKNOWN || !state ? "" : state.displayName.split(/\s+/)[0];
-  const nextIndex = MOCK_DAY.findIndex((slot) => slot.time >= MOCK_NOW);
-  const next = nextIndex >= 0 ? MOCK_DAY[nextIndex] : null;
-  const nextPatient = next ? patientById(next.patientId) : undefined;
-  const waitMinutes = next ? minutesBetween(MOCK_NOW, next.time) : 0;
-  const slots = MOCK_DAY.slice(offset, offset + VISIBLE_SLOTS);
+  const daySlots = day?.slots ?? [];
+  const next = day ? (daySlots.find((slot) => slot.time >= day.now) ?? null) : null;
+  const waitMinutes = next && day?.isToday ? minutesBetween(day.now, next.time) : 0;
+  const slots = daySlots.slice(offset, offset + VISIBLE_SLOTS);
+  const nextId = next?.patientId ?? null;
+
+  useEffect(() => {
+    if (nextId === null) return;
+    let cancelled = false;
+    loadPreview(nextId)
+      .then((loaded) => !cancelled && setPreview(loaded))
+      .catch(() => !cancelled && setPreview(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [nextId]);
+
+  const nextPatient = preview && preview.id === nextId ? preview : null;
+  const kindOf = (time: string, patientId: number) => daySlots.find((s) => s.time === time && s.patientId === patientId)?.kind;
 
   // FR-12: one click on an appointment opens the patient.
   function openPatient(id: number) {
@@ -75,7 +101,11 @@ export default function DoctorHome() {
             <>
               <span className={styles.soon}>
                 <span className={styles.soonDot} />
-                {waitMinutes > 0 ? `Следующий через ${waitMinutes} ${minutesWord(waitMinutes)}` : "Следующий сейчас"}
+                {!day?.isToday
+                  ? `Следующий приём ${dateText(day!.date)}`
+                  : waitMinutes > 0
+                    ? `Следующий через ${waitMinutes} ${minutesWord(waitMinutes)}`
+                    : "Следующий сейчас"}
               </span>
               <div className={styles.who}>
                 <Avatar name={nextPatient.full_name} size="xl" tone="strong" />
@@ -84,7 +114,8 @@ export default function DoctorHome() {
                     {shortName(nextPatient.full_name)}
                   </h2>
                   <p className={styles.whoMeta}>
-                    {ageText(nextPatient.birth_date, MOCK_TODAY)} · {next.time}
+                    {nextPatient.birth_date && `${ageText(nextPatient.birth_date, todayISO())} · `}
+                    {next.time}
                   </p>
                 </div>
               </div>
@@ -106,7 +137,9 @@ export default function DoctorHome() {
               </div>
             </>
           ) : (
-            <p className={styles.empty}>На сегодня приёмов больше нет.</p>
+            <p className={styles.empty}>
+              {dayError ?? (!day ? "Загружаем приёмы…" : next ? "Загружаем карточку пациента…" : "Ближайшую неделю приёмов нет.")}
+            </p>
           )}
         </section>
 
@@ -126,7 +159,7 @@ export default function DoctorHome() {
 
       <section className={styles.day} aria-labelledby="day-title">
         <h2 id="day-title" className={styles.dayTitle}>
-          День по часам
+          День по часам{day && !day.isToday && ` · ${dateText(day.date)}`}
         </h2>
         <div className={styles.timeline}>
           <button
@@ -140,9 +173,7 @@ export default function DoctorHome() {
           </button>
           <ol className={styles.slots}>
             {slots.map((slot) => {
-              const patient = patientById(slot.patientId);
-              if (!patient) return null;
-              const past = slot.time < MOCK_NOW;
+              const past = day?.isToday === true && slot.time < day.now;
               const isNext = slot === next;
               return (
                 <li key={`${slot.time}-${slot.patientId}`} className={styles.slotItem}>
@@ -152,13 +183,13 @@ export default function DoctorHome() {
                   <button
                     type="button"
                     className={`${styles.slot} ${past ? styles.past : ""} ${isNext ? styles.current : ""}`}
-                    onClick={() => openPatient(patient.id)}
-                    aria-label={`${slot.time}, ${patient.full_name}, ${slot.kind}. Открыть пациента`}
+                    onClick={() => openPatient(slot.patientId)}
+                    aria-label={`${slot.time}, ${slot.patient}${slot.kind ? `, ${slot.kind}` : ""}. Открыть пациента`}
                   >
                     <span className={styles.slotTime}>{slot.time}</span>
                     <span className={styles.slotDot} />
-                    <span className={styles.slotName}>{shortName(patient.full_name)}</span>
-                    <span className={styles.slotKind}>{slot.kind}</span>
+                    <span className={styles.slotName}>{shortName(slot.patient)}</span>
+                    <span className={styles.slotKind}>{kindOf(slot.time, slot.patientId) ?? "приём"}</span>
                   </button>
                 </li>
               );
@@ -167,8 +198,8 @@ export default function DoctorHome() {
           <button
             type="button"
             className={styles.pager}
-            onClick={() => setOffset((value) => Math.min(MOCK_DAY.length - VISIBLE_SLOTS, value + VISIBLE_SLOTS / 2))}
-            disabled={offset + VISIBLE_SLOTS >= MOCK_DAY.length}
+            onClick={() => setOffset((value) => Math.min(Math.max(0, daySlots.length - VISIBLE_SLOTS), value + VISIBLE_SLOTS / 2))}
+            disabled={offset + VISIBLE_SLOTS >= daySlots.length}
             aria-label="Позже"
           >
             <ChevronRightIcon size={20} />

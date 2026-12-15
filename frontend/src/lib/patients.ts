@@ -28,6 +28,35 @@ export type PatientListItem = {
   next_appointment: string | null; // ISO date and time
 };
 
+// GET /patients/{id}
+export type PatientOut = {
+  id: number;
+  clinic_id: number | null;
+  full_name: string;
+  birth_date: string;
+  sex: string;
+  phone: string | null;
+};
+
+// One entry of GET /patients/{id}/history (MED-45).
+export type HistoryItem = {
+  id: number;
+  kind: "condition" | "past_illness" | "allergy" | "medication" | "note";
+  title: string;
+  code: string | null;
+  code_name: string | null;
+  drug_id: number | null;
+  details: string | null;
+  source: "patient_reported" | "doctor_confirmed" | "visit_record";
+  status: "active" | "rejected" | "withdrawn";
+  mapped: boolean;
+  recorded_at: string;
+  replaces_id: number | null;
+};
+
+// One item of GET /appointments (the doctor's day, FR-12).
+export type DoctorAppointment = { id: number; starts_at: string; ends_at: string; patient_id: number; patient: string };
+
 // What the preview card shows; in the API it comes from GET /patients/{id}/history.
 export type PatientPreview = {
   reason: string;

@@ -265,3 +265,9 @@
 .primary:hover {
   background: var(--color-primary-hover);
 }
+
+.errorText {
+  margin: 12px 20px;
+  color: #b42d34;
+  font-size: 14px;
+}
