@@ -6,7 +6,7 @@ import type { Role } from "./roles";
 export const MOCK_USERS: Record<Role, { login: string; displayName: string; title: string }> = {
   doctor: { login: "a.serikkyzy", displayName: "Айнур Серікқызы", title: "Терапевт" },
   patient: { login: "a.tleubaeva", displayName: "Аружан Тлеубаева", title: "Пациент" },
-  administrator: { login: "admin", displayName: "Администратор", title: "Клиника AITU" },
+  administrator: { login: "admin", displayName: "Администратор", title: "Демо-клиника № 1" },
 };
 
 export const MOCK_DAY = [
