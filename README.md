@@ -144,7 +144,21 @@ The MedGuard diploma project documentation is organized into 11 sections.
 **YouTrack:** [MedGuard project board](https://medguard.youtrack.cloud/projects/MED) · [Issue list](https://medguard.youtrack.cloud/issues) · [Submission task MED-14](https://medguard.youtrack.cloud/issue/MED-14)  
 **GitHub:** [MedGuardAI repository](https://github.com/aknur111/MedGuardAI)
 
-The team uses task-specific branches, commits, and pull requests to organize changes. Reviews should be requested before merging. **Mandatory branch protection is not currently enabled**, so the workflow relies on team coordination rather than enforced approval checks.
+The team uses task-specific branches, commits, and pull requests to organize changes. Reviews should be requested before merging.
+
+**Naming:** a branch is named after its YouTrack task, `MED-<number>-short-description`, and every commit subject starts with the task, `MED-<number>: What the commit does`. Merge commits are allowed as they are.
+
+**CI** (`.github/workflows/ci.yml`, GitHub Actions) runs on every pull request and on pushes to `main` and `dev`:
+
+| Job | What it checks |
+|---|---|
+| Branch and commit names | The MED number in the branch and in every commit of the pull request (`.github/scripts/check-names.sh`) |
+| Backend | `ruff check` and `pytest` against PostgreSQL with pgvector |
+| AI | `ruff check` and `pytest` |
+| Frontend | `npm run lint`, `npm test`, `npm run build` |
+| CI result | Green only when every job that applies passed |
+
+Parts that do not exist yet in a branch are skipped. Branch protection on `main` and `dev` requires the **CI result** check and two approving reviews, so a pull request without green checks cannot be merged. New pull requests start from `.github/pull_request_template.md` (task link, what changed, how it was checked).
 
 ## Setup and Run Status
 
