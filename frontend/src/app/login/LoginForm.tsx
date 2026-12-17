@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRightIcon, CheckIcon, EyeIcon, ShieldCheckIcon, StethoscopeIcon, UserIcon } from "@/components/icons";
@@ -49,7 +50,16 @@ export default function LoginForm() {
         return;
       }
       const displayName = USE_MOCKS ? MOCK_USERS[role].displayName : login.trim();
-      saveSession({ token: token.access_token, role, login: login.trim(), displayName }, remember);
+      const session = { token: token.access_token, role, login: login.trim(), displayName };
+      saveSession(session, remember);
+      if (role === "patient" && !USE_MOCKS) {
+        // The patient's own record: its id for the patient's screens and the name.
+        const me = await api.me(token.access_token);
+        if (me.patient_id) {
+          const patient = await api.patient(me.patient_id).catch(() => null);
+          saveSession({ ...session, patientId: me.patient_id, displayName: patient?.full_name ?? displayName }, remember);
+        }
+      }
       router.replace(ROLE_CONFIG[role].home);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
@@ -149,6 +159,9 @@ export default function LoginForm() {
         {!busy && <ArrowRightIcon size={18} />}
       </button>
 
+      <p className={styles.registerNote}>
+        Впервые здесь? <Link href="/register">Создать профиль пациента</Link>
+      </p>
       {USE_MOCKS && <p className={styles.mockNote}>Демо-режим: подойдут любой логин и пароль.</p>}
     </form>
   );

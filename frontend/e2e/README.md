@@ -1,4 +1,4 @@
-# End-to-end test of the doctor's flow (MED-38)
+# End-to-end tests (MED-38, MED-48)
 
 `doctor-flow.spec.ts` drives the app in Chromium as a doctor would (NFR-17):
 
@@ -9,6 +9,8 @@
 5. check amoxicillin (goes to «Нельзя» because of the allergy) and azithromycin (does not);
 6. accept the amoxicillin risk, which needs a comment;
 7. make the intake schedule, try a time that breaks the minimum interval (refused), move it within the rules and approve the schedule.
+
+`patient-flow.spec.ts` (MED-48): a new patient registers (checking the 3-minute limit of FR-04), adds history entries and sees their label and date, withdraws one, books a free time, cancels it, and sees only an approved schedule under «Лекарства».
 
 ## Run
 

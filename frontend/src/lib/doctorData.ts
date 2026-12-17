@@ -43,6 +43,19 @@ export function useToday(): string | null {
   return useSyncExternalStore(noSubscription, todayISO, () => (USE_MOCKS ? MOCK_TODAY : null));
 }
 
+let clientNow: number | null = null;
+function nowSnapshot(): number {
+  // One value per page load, so that React sees a stable snapshot.
+  // The demo data describe one fixed working day.
+  clientNow ??= USE_MOCKS ? Date.parse(`${MOCK_TODAY}T${MOCK_NOW}:00+05:00`) : Date.now();
+  return clientNow;
+}
+
+// The current time for rendering, read in the browser only (null during the prerender).
+export function useNow(): number | null {
+  return useSyncExternalStore(noSubscription, nowSnapshot, () => null);
+}
+
 function nowHHMM(): string {
   if (USE_MOCKS) return MOCK_NOW;
   const now = new Date();

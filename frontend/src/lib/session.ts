@@ -9,6 +9,8 @@ export type Session = {
   role: Role;
   login: string;
   displayName: string;
+  // The patient's own record, for a patient account.
+  patientId?: number;
 };
 
 const KEY = "medguard.session";
@@ -60,6 +62,7 @@ function parse(raw: string | null): Session | null {
         role: value.role,
         login: String(value.login ?? ""),
         displayName: String(value.displayName ?? value.login ?? ""),
+        patientId: typeof value.patientId === "number" ? value.patientId : undefined,
       };
     }
   } catch {

@@ -53,6 +53,8 @@ npm run build   # type check and production build
 | `src/components/schedule` | Intake schedule (prototype page 8): setup, day, week, time editor, approval |
 | `src/lib/scheduleRules.ts` | The schedule rules of `backend/app/scheduling.py` (count, interval, meals) for checking an edit before it is sent |
 | `src/lib/schedules.ts` | Schedule types and dates of the course |
+| `src/components/patient` | Patient screens: registration (prototype page 12), history (13), booking (14), appointments (15), medicines (16) |
+| `src/lib/patientData.ts` | The patient's calls (register, history, free slots, booking, appointments, schedules) with demo data and the registration checks |
 | `src/lib/prescriptions.ts` | Check types, column of a medicine, decisions, texts of an alert, proposal checks |
 | `src/lib/visits.ts` | Visit and extraction types, the note from the form fields, highlighting, the doctor's decisions |
 | `src/lib/patients.ts` | Patient list types (as `GET /patients`), search and status filter with the backend's rules |
@@ -115,3 +117,16 @@ Checked against the real API with a synthetic patient (penicillin allergy, gastr
 - Taking marks («принято») from the prototype need the patient app and an API that does not exist yet.
 
 `scheduleRules.ts` gives the same times as the backend's generator for all 108 combinations of meal relation, 1–6 intakes and three substances (checked once against `app.scheduling`).
+
+## Patient screens (MED-48)
+
+Requirements FR-04, FR-05, FR-10, FR-11, FR-35.
+
+- **Создать профиль** (`/register`, link on the sign-in screen): one form with name, date of birth, sex, phone, login, password and consent, checked with the backend's rules before sending → `POST /auth/register`; the patient is signed in and goes to the history. A taken login or phone gets a clear message.
+- **Моя история** (`/patient/history`): entries grouped as past illnesses, chronic conditions, allergies and current medicines; each shows its label («со слов пациента», «подтверждено врачом», «из записи приёма») and the date it was recorded (`GET /patients/{id}/history`). The patient adds entries (`POST /patients/{id}/history`) and withdraws own ones (`POST /history/{id}/withdraw`); confirmed entries stay.
+- **Записаться** (`/patient/booking`): clinics and specialties from the free slots, ten working days from the nearest free one (each day asked with `GET /slots/free?day=`, because the API answers at most 200 slots), the doctors' free times, then `POST /slots/{id}/book`. A time taken meanwhile gives a message and a fresh list.
+- **Мои записи** (`/patient`): upcoming bookings with cancelling after a confirmation (`POST /appointments/{id}/cancel`), past and cancelled ones below (`GET /appointments/mine`).
+- **Лекарства** (`/patient/medicines`): only approved schedules, never a draft. The patient view API is MED-53; the screen calls `GET /schedules/mine` and, until it exists, says that the schedule will appear there.
+- On sign-in a patient's record id and name come from `GET /auth/me` and `GET /patients/{id}`.
+
+Not in this task: the Telegram field and toggles of the prototype (MED-54), the pre-visit questionnaire (FR-15), marking intakes as taken.

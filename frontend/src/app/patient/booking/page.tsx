@@ -1,12 +1,6 @@
-import Screen, { Card } from "@/components/Screen";
-import styles from "@/components/Screen.module.css";
+import Booking from "@/components/patient/Booking";
 
-export default function PatientBooking() {
-  return (
-    <Screen title="Записаться на приём" task="MED-48">
-      <Card>
-        <p className={styles.muted}>Здесь пациент выберет клинику, врача и свободное время.</p>
-      </Card>
-    </Screen>
-  );
+// Prototype page 14: booking a doctor (FR-10, FR-11).
+export default function Page() {
+  return <Booking />;
 }

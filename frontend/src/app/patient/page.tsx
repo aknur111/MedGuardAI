@@ -1,13 +1,6 @@
-import Screen, { Table } from "@/components/Screen";
-import { MOCK_APPOINTMENTS } from "@/lib/mock";
+import MyAppointments from "@/components/patient/MyAppointments";
 
-export default function PatientAppointments() {
-  return (
-    <Screen title="Мои записи" task="MED-48">
-      <Table
-        head={["Дата", "Время", "Врач", "Специальность"]}
-        rows={MOCK_APPOINTMENTS.map((a) => [a.date, a.time, a.doctor, a.specialty])}
-      />
-    </Screen>
-  );
+// Prototype page 15: the patient's appointments (FR-11).
+export default function Page() {
+  return <MyAppointments />;
 }
