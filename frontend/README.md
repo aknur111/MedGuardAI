@@ -35,6 +35,7 @@ Copy `.env.example` to `.env.local` to keep your own values.
 ```bash
 npm run lint    # ESLint
 npm test        # unit tests (Vitest)
+npm run test:e2e  # the doctor's flow in the browser (Playwright), see e2e/README.md
 npm run build   # type check and production build
 ```
 

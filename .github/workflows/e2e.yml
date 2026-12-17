@@ -1,0 +1,128 @@
+# End-to-end test of the doctor's flow in the browser (MED-38, NFR-17).
+#
+# "demo" runs the frontend with its demo data and always works.
+# "api" runs the same scenario against the real backend with the synthetic data and
+# a stand-in for the language model; it starts once the branch has the backend.
+name: E2E
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  parts:
+    name: Find what to test
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.find.outputs.frontend }}
+      backend: ${{ steps.find.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        run: |
+          echo "frontend=$([ -f frontend/e2e/doctor-flow.spec.ts ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "backend=$([ -f backend/app/api/schedules.py ] && [ -f data/generate_synthetic.py ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  demo:
+    name: Doctor flow (demo data)
+    needs: parts
+    if: needs.parts.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+        env:
+          E2E_MODE: demo
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-demo-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+
+  api:
+    name: Doctor flow (real API)
+    needs: parts
+    if: needs.parts.outputs.frontend == 'true' && needs.parts.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: medguard
+          POSTGRES_PASSWORD: medguard
+          POSTGRES_DB: medguard
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U medguard"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://medguard:medguard@localhost:5432/medguard
+      SEED_PASSWORD: e2e-doctor-password
+      E2E_PASSWORD: e2e-doctor-password
+      E2E_MODE: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Backend with the synthetic data
+        run: |
+          JWT_SECRET=$(openssl rand -hex 32)
+          export JWT_SECRET
+          echo "JWT_SECRET=$JWT_SECRET" >> "$GITHUB_ENV"
+          pip install -r backend/requirements.txt
+          (cd backend && alembic upgrade head)
+          python data/generate_synthetic.py --seed 42 --patients 200
+          python data/load_curated_knowledge.py
+      - name: Start the model stand-in and the API
+        run: |
+          nohup python frontend/e2e/fake_ollama.py > fake_ollama.log 2>&1 &
+          cd backend && nohup uvicorn app.main:create_app --factory --port 8000 > ../api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/health && exit 0; sleep 1; done
+          cat api.log; exit 1
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npx playwright test
+        working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-api-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+            api.log

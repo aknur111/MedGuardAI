@@ -44,3 +44,8 @@ next-env.d.ts
 # Written by `next dev` for coding agents; not part of the project
 AGENTS.md
 CLAUDE.md
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
