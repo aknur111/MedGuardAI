@@ -18,7 +18,7 @@ import {
   StethoscopeIcon,
 } from "@/components/icons";
 import { ApiError } from "@/lib/api";
-import { dateText, loadDay, loadPreview, todayISO, type Day, type Preview } from "@/lib/doctorData";
+import { dateText, loadDay, loadPreview, useToday, type Day, type Preview } from "@/lib/doctorData";
 import { UNKNOWN, useSession } from "@/lib/session";
 import { ageText, minutesWord, shortName } from "@/lib/text";
 import { useDoctor } from "./DoctorContext";
@@ -47,6 +47,7 @@ export default function DoctorHome() {
   const [day, setDay] = useState<Day | null>(null);
   const [dayError, setDayError] = useState<string | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const today = useToday();
 
   // The day comes from the same source as the patients it opens: fake data in demo
   // mode, GET /appointments in API mode.
@@ -114,7 +115,7 @@ export default function DoctorHome() {
                     {shortName(nextPatient.full_name)}
                   </h2>
                   <p className={styles.whoMeta}>
-                    {nextPatient.birth_date && `${ageText(nextPatient.birth_date, todayISO())} · `}
+                    {nextPatient.birth_date && today && `${ageText(nextPatient.birth_date, today)} · `}
                     {next.time}
                   </p>
                 </div>

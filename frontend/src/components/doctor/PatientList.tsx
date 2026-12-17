@@ -6,7 +6,7 @@ import Avatar from "@/components/Avatar";
 import { ArrowRightIcon, BookmarkIcon } from "@/components/icons";
 import StatusPill from "@/components/StatusPill";
 import { ApiError } from "@/lib/api";
-import { loadPatients, loadPreview, todayISO, type PatientRow, type Preview } from "@/lib/doctorData";
+import { loadPatients, loadPreview, useToday, type PatientRow, type Preview } from "@/lib/doctorData";
 import { STATUS_FILTERS, timeOf, type PatientStatus } from "@/lib/patients";
 import { ageText, shortName } from "@/lib/text";
 import { useDoctor } from "./DoctorContext";
@@ -66,7 +66,7 @@ export default function PatientList() {
   }, [previewId]);
 
   const shown = preview && preview.id === previewId ? preview : null;
-  const today = todayISO();
+  const today = useToday();
 
   return (
     <div className={styles.page}>
@@ -114,7 +114,7 @@ export default function PatientList() {
                     <span className={styles.who}>
                       <span className={styles.name}>{shortName(patient.full_name)}</span>
                       <span className={styles.meta}>
-                        {ageText(patient.birth_date, today)}
+                        {today && ageText(patient.birth_date, today)}
                         {patient.reason && ` · ${patient.reason}`}
                       </span>
                     </span>
@@ -160,9 +160,9 @@ export default function PatientList() {
   );
 }
 
-function PreviewCard({ patient, status, today }: { patient: Preview; status: PatientStatus | null; today: string }) {
+function PreviewCard({ patient, status, today }: { patient: Preview; status: PatientStatus | null; today: string | null }) {
   const { setSelectedId } = useDoctor();
-  const meta = [patient.birth_date && ageText(patient.birth_date, today), patient.reason].filter(Boolean).join(" · ");
+  const meta = [patient.birth_date && today && ageText(patient.birth_date, today), patient.reason].filter(Boolean).join(" · ");
   return (
     <>
       <div className={styles.previewHead}>

@@ -2,6 +2,7 @@
 // mode, the API otherwise. Both screens only use these functions, so a patient id
 // always comes from the same source as the patient it opens.
 
+import { useSyncExternalStore } from "react";
 import { api, USE_MOCKS } from "./api";
 import { MOCK_DAY, MOCK_NOW, MOCK_PATIENTS, MOCK_TODAY } from "./mock";
 import { filterPatients, type PatientListItem, type PatientStatus } from "./patients";
@@ -32,6 +33,14 @@ export function todayISO(): string {
   if (USE_MOCKS) return MOCK_TODAY;
   const now = new Date();
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+const noSubscription = () => () => {};
+
+// Today's date for rendering. The clock is read in the browser only: during the
+// prerender the value is null, so the page does not keep the build day.
+export function useToday(): string | null {
+  return useSyncExternalStore(noSubscription, todayISO, () => (USE_MOCKS ? MOCK_TODAY : null));
 }
 
 function nowHHMM(): string {
