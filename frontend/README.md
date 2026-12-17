@@ -49,6 +49,9 @@ npm run build   # type check and production build
 | `src/components/doctor` | Doctor home (prototype page 2), patient list (page 3), the shared search in the header |
 | `src/components/visit` | Visit record (prototype page 5) and confirmation of the extracted entities (page 6) |
 | `src/components/check` | Check result (prototype page 7): columns, medicine card with alerts and decisions, medicine search |
+| `src/components/schedule` | Intake schedule (prototype page 8): setup, day, week, time editor, approval |
+| `src/lib/scheduleRules.ts` | The schedule rules of `backend/app/scheduling.py` (count, interval, meals) for checking an edit before it is sent |
+| `src/lib/schedules.ts` | Schedule types and dates of the course |
 | `src/lib/prescriptions.ts` | Check types, column of a medicine, decisions, texts of an alert, proposal checks |
 | `src/lib/visits.ts` | Visit and extraction types, the note from the form fields, highlighting, the doctor's decisions |
 | `src/lib/patients.ts` | Patient list types (as `GET /patients`), search and status filter with the backend's rules |
@@ -99,3 +102,15 @@ Checked against the real API with the synthetic data (`data/generate_synthetic.p
 - **Footer:** how many alerts still wait for a decision, back to the visit record, print/PDF; «Составить расписание» is a later task.
 
 Checked against the real API with a synthetic patient (penicillin allergy, gastritis, naproxen): 5 alerts fit without any scrolling; decisions, comments and the audit journal are in the database; `accept_risk` without a comment gets 422.
+
+## Intake schedule (MED-40)
+
+`/doctor/schedule` («Расписание»), prototype page 8. Requirement FR-33. Opened with «Составить расписание» on the check result.
+
+- **Setup:** the checked medicines of the patient (cancelled ones are left out), the meal relation of each (from the intake condition, can be changed) with a preview of the times, and the first day → `POST /patients/{id}/schedules`. A combination that cannot keep the rules is marked before sending.
+- **Day:** the intakes of the chosen day in time order, with the meal relation and «day n of m». In a draft a click on an intake opens its times: they are checked with the same rules as the backend while typing (number of intakes, minimum interval also over midnight, meal relation) and saved with `POST /schedules/{id}/times`; the backend checks them again.
+- **Week:** the days of the course with a dot per intake; a click shows that day.
+- **Approve and send to the patient:** `POST /schedules/{id}/approve`. If a critical alert has no accepted risk, the approval is refused and the alerts are listed with a link to the check screen; afterwards the status is «утверждено» and the times cannot be changed. «Экспорт PDF» prints the page; a real PDF is MED-53.
+- Taking marks («принято») from the prototype need the patient app and an API that does not exist yet.
+
+`scheduleRules.ts` gives the same times as the backend's generator for all 108 combinations of meal relation, 1–6 intakes and three substances (checked once against `app.scheduling`).

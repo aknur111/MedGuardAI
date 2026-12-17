@@ -22,6 +22,7 @@ export const ROLE_CONFIG: Record<Role, RoleConfig> = {
       { href: "/doctor/patients", label: "Пациенты" },
       { href: "/doctor/visit", label: "Приём" },
       { href: "/doctor/prescriptions", label: "Рецепты" },
+      { href: "/doctor/schedule", label: "Расписание" },
     ],
   },
   patient: {

@@ -827,3 +827,23 @@ textarea.input {
     overflow: visible;
   }
 }
+
+.primaryLarge {
+  display: inline-flex;
+  align-items: center;
+  height: 42px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: #fff;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.primaryLarge:disabled {
+  background: #e6eaf0;
+  color: #9aa2b2;
+  cursor: not-allowed;
+}

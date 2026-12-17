@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { useDoctor } from "@/components/doctor/DoctorContext";
 import { ShieldCheckIcon, SearchIcon, UploadIcon } from "@/components/icons";
@@ -14,6 +15,7 @@ import {
   infoAlerts,
   KIND_LABEL,
   openAlerts,
+  outcomeOf,
   sentence,
   sourceLine,
   toProposal,
@@ -28,8 +30,10 @@ import styles from "./Check.module.css";
 // Prototype page 7: the result of the safety check of the proposed medicines, in
 // three levels plus informational notes (FR-20, FR-27 to FR-29, NFR-11).
 export default function CheckScreen() {
-  const { visit, selectedId, setSelectedId, checks, setChecks } = useDoctor();
-  const [patient, setPatient] = useState<PatientListItem | null>(visit?.patient ?? null);
+  const { visit, selectedId, setSelectedId, checks, setChecks, checkPatient, setCheckPatient, setSchedule } = useDoctor();
+  const router = useRouter();
+  const [patient, setPatientState] = useState<PatientListItem | null>(checkPatient ?? visit?.patient ?? null);
+
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,11 +51,12 @@ export default function CheckScreen() {
 
   const choosePatient = useCallback(
     (next: PatientListItem) => {
-      setPatient(next);
+      setPatientState(next);
+      setCheckPatient(next);
       setSelectedId(next.id);
       setError(null);
     },
-    [setSelectedId],
+    [setSelectedId, setCheckPatient],
   );
 
   async function check(drug: DrugOut, draft: ProposalDraft) {
@@ -176,7 +181,15 @@ export default function CheckScreen() {
           <UploadIcon size={18} />
           Экспорт PDF
         </button>
-        <button type="button" className={styles.secondaryDisabled} disabled title="Расписание приёма делается в следующих задачах">
+        <button
+          type="button"
+          className={styles.primaryLarge}
+          disabled={!mine.some((check) => outcomeOf(check) !== "cancelled")}
+          onClick={() => {
+            setSchedule(null);
+            router.push("/doctor/schedule");
+          }}
+        >
           Составить расписание
         </button>
       </footer>

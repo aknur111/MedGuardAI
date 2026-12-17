@@ -6,10 +6,12 @@
 
 import { MOCK_USERS } from "./mock";
 import { mockDecideAlert, mockExplain, mockGetPrescription, mockPropose, mockSearchDrugs } from "./mockChecks";
+import { mockApproveSchedule, mockCreateSchedule, mockEditTimes, mockGetSchedule } from "./mockSchedules";
 import { mockAddVersion, mockCreateVisit, mockDecide, mockExtract, mockHistory, mockListPatients } from "./mockVisits";
 import type { DoctorAppointment, HistoryItem, PatientListItem, PatientOut, PatientStatus } from "./patients";
 import type { DecisionAction, DecisionOut, DrugOut, ExplanationOut, PrescriptionOut, ProposalIn } from "./prescriptions";
 import { isRole, type Role } from "./roles";
+import type { ScheduleIn, ScheduleOut } from "./schedules";
 import { clearSession, readSession, replaceToken } from "./session";
 import type { EntitiesOut, EntityIn, ExtractionOut, VisitOut } from "./visits";
 
@@ -57,6 +59,10 @@ export async function request<T>(path: string, { method = "GET", body, token }: 
     try {
       const data = (await response.json()) as { detail?: unknown };
       if (typeof data.detail === "string") detail = data.detail;
+      // Some answers carry an object, e.g. {message, alert_ids} for a blocked approval.
+      else if (data.detail && typeof (data.detail as { message?: unknown }).message === "string") {
+        detail = (data.detail as { message: string }).message;
+      }
     } catch {
       // The body was not JSON; keep the status text.
     }
@@ -184,6 +190,29 @@ export const api = {
   async explainAlert(alertId: number): Promise<ExplanationOut> {
     if (USE_MOCKS) return mockExplain(alertId);
     return request(`/alerts/${alertId}/explanation`, { method: "POST", token: token() });
+  },
+
+  // POST /patients/{id}/schedules (MED-39): a draft from the doctor's own prescriptions.
+  async createSchedule(patientId: number, body: ScheduleIn): Promise<ScheduleOut> {
+    if (USE_MOCKS) return withStatus(() => mockCreateSchedule(patientId, body));
+    return request(`/patients/${patientId}/schedules`, { method: "POST", body, token: token() });
+  },
+
+  // POST /schedules/{id}/times: the doctor moves the intakes of one medicine.
+  async editScheduleTimes(scheduleId: number, itemId: number, times: string[]): Promise<ScheduleOut> {
+    if (USE_MOCKS) return withStatus(() => mockEditTimes(scheduleId, itemId, times));
+    return request(`/schedules/${scheduleId}/times`, { method: "POST", body: { item_id: itemId, times }, token: token() });
+  },
+
+  // POST /schedules/{id}/approve: the final regimen is checked again, then shown to the patient.
+  async approveSchedule(scheduleId: number): Promise<ScheduleOut> {
+    if (USE_MOCKS) return withStatus(() => mockApproveSchedule(scheduleId));
+    return request(`/schedules/${scheduleId}/approve`, { method: "POST", token: token() });
+  },
+
+  async schedule(scheduleId: number): Promise<ScheduleOut> {
+    if (USE_MOCKS) return withStatus(() => mockGetSchedule(scheduleId));
+    return request(`/schedules/${scheduleId}`, { token: token() });
   },
 };
 
