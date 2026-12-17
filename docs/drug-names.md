@@ -57,3 +57,20 @@ team meets in real notes or in the usability test should be added to both.
 An RxNorm cache (`drugs.rxcui`) is not filled: RxNorm does not know Kazakhstan brands, and
 our substances are fixed, so the table above is what maps names. It can be added when the
 list of substances grows.
+
+## Search for the prescription screen (MED-36)
+
+`GET /drugs?q=&limit=10` (doctors only) finds a substance by any of its names, so the
+doctor can pick the medicine to propose (FR-20). Every word of the query must start a word
+of one of the names; case and ё/е do not matter. The whole name ranks first, then names
+that start with the query, then the rest; a generic name wins over a brand of the same rank.
+Each result has the substance, its Russian generic name, its class, the name that matched
+(for example the brand "Нурофен") and the brands. An empty query lists the drugs by name.
+
+`backend/tests/test_drugs.py`: brands, Russian, Latin and US names, the beginning of a name,
+several words, an unknown medicine, access for doctors only, an answer under a second, and
+the FR-20 acceptance: for 50 queries typed as the beginning of a generic name or a brand,
+the intended drug is in the top three for at least 90 %.
+
+The label sections used by the checks (FR-20) are not part of this answer yet; they come
+with the knowledge base passages (MED-29).
