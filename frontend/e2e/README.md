@@ -1,0 +1,39 @@
+# End-to-end test of the doctor's flow (MED-38)
+
+`doctor-flow.spec.ts` drives the app in Chromium as a doctor would (NFR-17):
+
+1. sign in as a doctor;
+2. find a patient with a penicillin allergy in the patient list and start the visit;
+3. write the visit and let MedGuard read it;
+4. remove one finding, change the dose of another, confirm the rest (saving stays disabled until every finding is decided);
+5. check amoxicillin (goes to «Нельзя» because of the allergy) and azithromycin (does not);
+6. accept the amoxicillin risk, which needs a comment;
+7. make the intake schedule, try a time that breaks the minimum interval (refused), move it within the rules and approve the schedule.
+
+## Run
+
+```bash
+cd frontend
+npx playwright install chromium      # once
+npm run test:e2e                      # demo data, no backend
+```
+
+Against the real backend: start PostgreSQL, apply the migrations, load the synthetic data with the default seed and 200 patients, start the model stand-in and the API, then run the test in API mode:
+
+```bash
+backend/.venv/bin/python data/generate_synthetic.py --seed 42 --patients 200
+backend/.venv/bin/python data/load_curated_knowledge.py
+python3 frontend/e2e/fake_ollama.py &                      # instead of Ollama
+(cd backend && .venv/bin/uvicorn app.main:create_app --factory --port 8000 &)
+cd frontend && E2E_MODE=api E2E_PASSWORD="$SEED_PASSWORD" npm run test:e2e
+```
+
+`fake_ollama.py` answers the extraction prompt in its JSON schema by finding a few known words. It replaces the local model only in tests, because the model is too large for CI; the extraction quality itself is evaluated in `ai/eval` (MED-34).
+
+## Video
+
+`E2E_VIDEO=1` records the run, slowed down (`E2E_SLOWMO`, default 600 ms per action), into `test-results/`. That is how the demo video of the flow was made.
+
+## CI
+
+`.github/workflows/e2e.yml` runs the demo scenario on every pull request, and the API scenario once the branch has the backend (after the chains are merged into `dev`). A failed run uploads the Playwright report, the trace and the API log.
