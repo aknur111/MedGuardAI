@@ -5,12 +5,14 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app import audit
 from app.api.deps import CurrentUser, SessionDep
+from app.api.profile import DUPLICATE, ProfileIn, phone_is_taken
 from app.config import get_settings
-from app.models import Role, User
-from app.security import DUMMY_HASH, create_token, verify_password
+from app.models import Patient, Role, User
+from app.security import DUMMY_HASH, create_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -33,6 +35,48 @@ class UserOut(BaseModel):
     id: int
     login: str
     role: Role
+    # Set for patients, so that the client can address the own record.
+    patient_id: int | None = None
+
+
+class RegisterIn(ProfileIn):
+    login: str = Field(min_length=3, max_length=120, pattern=r"^[A-Za-z0-9._@+-]+$")
+    password: str = Field(min_length=8, max_length=128)
+
+
+class RegisteredOut(TokenOut):
+    patient_id: int
+
+
+@router.post("/register", response_model=RegisteredOut, status_code=201)
+def register(body: RegisterIn, session: SessionDep) -> RegisteredOut:
+    """UC-02: a person who is not in the database creates an account and a profile."""
+    taken = session.scalar(select(User.id).where(User.login == body.login)) is not None
+    if taken or phone_is_taken(session, body.phone):
+        raise HTTPException(409, DUPLICATE)
+    user = User(login=body.login, password_hash=hash_password(body.password), role=Role.PATIENT)
+    session.add(user)
+    try:
+        session.flush()
+        patient = Patient(
+            user_id=user.id,
+            full_name=body.full_name,
+            birth_date=body.birth_date,
+            sex=body.sex,
+            phone=body.phone,
+        )
+        session.add(patient)
+        session.flush()
+    except IntegrityError as error:  # the same login or phone arrived at the same moment
+        raise HTTPException(409, DUPLICATE) from error
+    audit.record(session, user, "register", object_type="patient", object_id=patient.id)
+    out = RegisteredOut(
+        access_token=create_token(user.id, user.token_version),
+        role=user.role,
+        patient_id=patient.id,
+    )
+    session.commit()
+    return out
 
 
 def _register_failure(user: User, now: datetime) -> None:
@@ -76,5 +120,6 @@ def logout(user: CurrentUser, session: SessionDep) -> Response:
 
 
 @router.get("/me", response_model=UserOut)
-def me(user: CurrentUser) -> UserOut:
-    return UserOut(id=user.id, login=user.login, role=user.role)
+def me(user: CurrentUser, session: SessionDep) -> UserOut:
+    patient_id = session.scalar(select(Patient.id).where(Patient.user_id == user.id))
+    return UserOut(id=user.id, login=user.login, role=user.role, patient_id=patient_id)
