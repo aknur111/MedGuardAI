@@ -174,6 +174,8 @@ class HistoryEntry(Base):
     confirmed_by: Mapped[int | None] = mapped_column(ForeignKey("doctors.id"))
     # The visit whose record this entry came from, if it did.
     visit_id: Mapped[int | None] = mapped_column(ForeignKey("visits.id"), index=True)
+    # The booking whose pre-visit questionnaire this entry is, if it is one.
+    appointment_id: Mapped[int | None] = mapped_column(ForeignKey("appointments.id"), index=True)
     # The entry this one corrected, if any.
     replaces_id: Mapped[int | None] = mapped_column(ForeignKey("history_entries.id"))
     recorded_at: Mapped[datetime] = mapped_column(server_default=func.now())
@@ -186,9 +188,17 @@ class Slot(Base):
     doctor_id: Mapped[int] = mapped_column(ForeignKey("doctors.id"))
     starts_at: Mapped[datetime]
     ends_at: Mapped[datetime]
+    # Set instead of deleting, because earlier cancelled bookings still point here.
+    removed_at: Mapped[datetime | None]
 
     __table_args__ = (
-        UniqueConstraint("doctor_id", "starts_at", name="uq_slots_doctor_start"),
+        Index(
+            "uq_slots_doctor_start",
+            "doctor_id",
+            "starts_at",
+            unique=True,
+            postgresql_where=text("removed_at is null"),
+        ),
         CheckConstraint("ends_at > starts_at", name="ends_after_start"),
     )
 

@@ -1,6 +1,17 @@
 from fastapi import FastAPI
 
-from app.api import auth, health, history, icd10, patients, prescriptions, schedules, visits
+from app.api import (
+    appointments,
+    auth,
+    health,
+    history,
+    icd10,
+    patients,
+    prescriptions,
+    schedules,
+    slots,
+    visits,
+)
 from app.config import get_settings
 
 
@@ -14,6 +25,8 @@ def create_app() -> FastAPI:
     app.include_router(schedules.router)
     app.include_router(icd10.router)
     app.include_router(history.router)
+    app.include_router(slots.router)
+    app.include_router(appointments.router)
     return app
 
 

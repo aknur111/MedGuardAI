@@ -183,12 +183,18 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 | `GET /health`, `POST /auth/login` | yes | yes | yes | yes |
 | `GET /auth/me`, `POST /auth/logout` | 401 | yes | yes | yes |
 | `POST /auth/register` | yes | yes | yes | yes |
-| `GET /patients/{id}` | 401 | own record | own clinic | 403 |
+| `GET /patients/{id}` | 401 | own record | own clinic or booked there | 403 |
 | `POST /patients/{id}/profile` | 401 | own | 403 | 403 |
 | `GET /patients/{id}/history` | 401 | own | own clinic | 403 |
 | `POST /patients/{id}/history`, `POST /history/{id}`, `POST /history/{id}/withdraw` | 401 | own | 403 | 403 |
 | `POST /history/{id}/review` | 401 | 403 | own clinic | 403 |
 | `GET /icd10` | 401 | yes | yes | 403 |
+| `GET /slots/free` | 401 | yes | yes | 403 |
+| `POST /slots`, `POST /slots/{id}`, `POST /slots/{id}/remove` | 401 | 403 | own slots | 403 |
+| `POST /slots/{id}/book`, `GET /appointments/mine` | 401 | own | 403 | 403 |
+| `GET /appointments` | 401 | 403 | own slots | 403 |
+| `POST /appointments/{id}/cancel` | 401 | own | own slot | 403 |
+| `POST /appointments/{id}/questionnaire` | 401 | own | 403 | 403 |
 | `POST /patients/{id}/prescriptions` | 401 | 403 | own clinic | 403 |
 | `GET /prescriptions/{id}` | 401 | own | own clinic | 403 |
 | `POST /alerts/{id}/decision` | 401 | 403 | the prescribing doctor | 403 |
@@ -250,7 +256,13 @@ The minimum interval is half of an even spacing, or 4 hours for paracetamol, ibu
 
 `POST /patients/{id}/history` adds a past illness, condition, allergy (reaction in `details`), medicine or remark, labelled patient-reported with the date (FR-05). `POST /history/{id}` replaces an own entry and `POST /history/{id}/withdraw` removes it; nothing is deleted. A doctor of the clinic answers with `POST /history/{id}/review`: `confirm` changes the label to doctor-confirmed, `correct` replaces the entry with the doctor's values, `reject` keeps it in the log only (FR-07). Only active entries reach the safety check, and a patient-reported entry counts before it is reviewed. Conditions carry ICD-10 codes; `GET /icd10?query=` finds them by code or Russian name (FR-08, a subset of the classification).
 
-A newly registered patient has no clinic yet, so no doctor can open the record until booking exists (MED-47). Registration has no confirmation of the phone number and no rate limit.
+A newly registered patient has no clinic, so doctors see the record only after a booking. Registration has no confirmation of the phone number and no rate limit.
+
+### Slots, booking and questionnaire
+
+A doctor publishes up to 50 slots at once with `POST /slots`; overlapping slots of one doctor are rejected and then nothing is published (FR-09). A slot without a booking can be moved or removed. `GET /slots/free` lists future unbooked slots filtered by clinic, specialty, doctor and day (FR-10). `POST /slots/{id}/book` takes one slot; parallel attempts give exactly one booking (FR-11). The patient or the slot's doctor cancels a future booking, which frees the slot. `GET /appointments?day=YYYY-MM-DD&days=7` is the doctor's list in time order (FR-12); days are counted at UTC+5.
+
+An active booking opens the patient's record to all doctors of the booked clinic, and cancelling it takes that access away. Before the slot time the patient can send `POST /appointments/{id}/questionnaire`; the answers are a patient-reported entry that appears in `questionnaire` of the visit linked to the booking, where the doctor can confirm, correct or discard it (FR-15). Confirmations and reminders in Telegram are MED-54.
 
 **Troubleshooting:** if `compose build requires buildx 0.17.0 or later` appears, update Docker Desktop, or build the image first with `docker build -t medguardai-api ./backend` and then run `docker compose up -d --no-build`. The image name follows the project folder name.
 

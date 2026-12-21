@@ -132,6 +132,8 @@ def new_entry(
         status=EntryStatus.ACTIVE,
         confirmed_by=confirmed_by,
         replaces_id=replaces.id if replaces else None,
+        # A corrected questionnaire answer still belongs to its appointment.
+        appointment_id=replaces.appointment_id if replaces else None,
     )
     session.add(entry)
     session.flush()
