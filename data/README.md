@@ -44,6 +44,10 @@ every hash has a random salt. `backend/tests/test_generator.py` checks this.
 - Every patient has at least one chronic condition with an ICD-10 code and at least
   two current medicines. About 15% have a drug allergy.
 - Every history entry is marked as patient reported, doctor confirmed or visit record.
+  The label only says where an entry would have come from; no visit rows are generated.
+- A few patients have a recorded allergy to a medicine they already take. They are left
+  in as cases for the safety check. No patient has two bookings at the same time.
+- Clinic names are invented.
 - Accounts: `admin`, `doctor1` to `doctor12`, `patient1` to `patient5`. Other
   patients have no account yet.
 

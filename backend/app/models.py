@@ -384,12 +384,13 @@ class Decision(Base):
     comment: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
-    # Accepting a risk always needs a written reason (FR-29).
+    # Accepting a risk always needs a written reason (FR-29), and an alert gets one answer.
     __table_args__ = (
         CheckConstraint(
             "action <> 'accept_risk' or length(trim(coalesce(comment, ''))) > 0",
             name="accept_needs_comment",
         ),
+        UniqueConstraint("alert_id", name="uq_decisions_alert_id"),
     )
 
 

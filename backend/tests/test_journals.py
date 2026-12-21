@@ -40,7 +40,10 @@ def test_ten_scripted_sign_ins_with_three_failures_appear_correctly(world):
     roles = [None if who == "nobody" else who.split("_")[0] for who, _ in script]
     assert [r["role"] for r in rows] == roles
     times = [datetime.fromisoformat(r["time"]) for r in rows]
-    assert times == sorted(times) and all(started <= t <= datetime.now(UTC) for t in times)
+    # the database stamps the time, and its clock may differ slightly from this one
+    slack = timedelta(seconds=5)
+    assert times == sorted(times)
+    assert all(started - slack <= t <= datetime.now(UTC) + slack for t in times)
     # one tag per account, stable between rows, and none for an unknown login
     tags = {}
     for (who, _), row in zip(script, rows, strict=True):

@@ -102,12 +102,12 @@ def test_the_stored_result_can_be_read_again_unchanged(world):
     assert again.status_code == 200 and again.json() == created
 
 
-def test_the_patient_reads_the_own_prescription_but_not_another_one(world):
+def test_only_doctors_of_the_clinic_read_a_prescription_and_its_alerts(world):
     created = world.propose("doctor_a", "a", "paracetamol", 500, 3).json()
     url = f"/prescriptions/{created['id']}"
 
-    assert world.client.get(url, headers=world.headers("patient_a")).status_code == 200
-    for login in ("patient_b", "doctor_b", "admin"):
+    assert world.client.get(url, headers=world.headers("doctor_a")).status_code == 200
+    for login in ("patient_a", "patient_b", "doctor_b", "admin"):
         assert world.client.get(url, headers=world.headers(login)).status_code == 403
     assert (
         world.client.get("/prescriptions/999999", headers=world.headers("doctor_a")).status_code
