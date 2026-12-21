@@ -7,7 +7,7 @@ import type { Role } from "./roles";
 export const MOCK_USERS: Record<Role, { login: string; displayName: string; title: string }> = {
   doctor: { login: "a.serikkyzy", displayName: "Айнур Серікқызы", title: "Терапевт" },
   patient: { login: "a.tleubaeva", displayName: "Аружан Тлеубаева", title: "Пациент" },
-  administrator: { login: "admin", displayName: "Администратор", title: "Демо-клиника № 1" },
+  administrator: { login: "admin", displayName: "Администратор", title: "Все клиники" },
 };
 
 // The fake data describe one working day; ages and "next in" are counted from it.
@@ -162,11 +162,4 @@ export const MOCK_DAY: { time: string; patientId: number; kind: string }[] = [
 export const MOCK_APPOINTMENTS = [
   { date: "26 октября", doctor: "Айнур Серікқызы", specialty: "Терапевт", time: "10:30" },
   { date: "29 октября", doctor: "Мадина Касымова", specialty: "Кардиолог", time: "12:00" },
-];
-
-export const MOCK_ADMIN_STATS = [
-  { label: "Клиник", value: 4 },
-  { label: "Врачей", value: 18 },
-  { label: "Пациентов", value: 312 },
-  { label: "Входов сегодня", value: 87 },
 ];
