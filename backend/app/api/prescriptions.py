@@ -155,7 +155,7 @@ def _prescription_out(session: Session, prescription: Prescription) -> Prescript
     )
 
 
-def _alert_row(prescription_id: int, finding: Finding, rule_id: int | None) -> Alert:
+def alert_row(prescription_id: int, finding: Finding, rule_id: int | None) -> Alert:
     return Alert(
         prescription_id=prescription_id,
         rule_id=rule_id,
@@ -216,7 +216,7 @@ def propose_medicine(
         ).all()
     )
     session.add_all(
-        _alert_row(prescription.id, finding, rule_ids.get(finding.rule_code))
+        alert_row(prescription.id, finding, rule_ids.get(finding.rule_code))
         for finding in result.findings
     )
     audit.record(

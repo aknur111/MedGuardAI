@@ -25,6 +25,11 @@ MATRIX = {
     ("get", "/visits/{visit_id}"): {"doctor_a"},
     ("post", "/visits/{visit_id}/versions"): {"doctor_a"},
     ("post", "/visits/{visit_id}/entities"): {"doctor_a"},
+    ("post", "/patients/{patient_id}/schedules"): {"doctor_a"},
+    # The approved schedule of patient A.
+    ("get", "/schedules/{schedule_id}"): {"doctor_a", "patient_a"},
+    ("post", "/schedules/{schedule_id}/times"): {"doctor_a"},
+    ("post", "/schedules/{schedule_id}/approve"): {"doctor_a"},
 }
 
 
@@ -37,7 +42,24 @@ def fixture_ids(world):
         json={"note": "Complaints of headache"},
         headers=world.headers("doctor_a"),
     ).json()
+    doctor = world.headers("doctor_a")
+
+    def schedule():
+        plain = world.propose("doctor_a", "a", "cetirizine", 10, 1).json()
+        return world.client.post(
+            f"/patients/{world.patient_ids['a']}/schedules",
+            json={"prescription_ids": [plain["id"]], "start_date": "2027-01-11"},
+            headers=doctor,
+        ).json()
+
+    approved = schedule()
+    world.client.post(f"/schedules/{approved['id']}/approve", headers=doctor)
+    draft = schedule()
     return {
+        "approved_id": approved["id"],
+        "draft_id": draft["id"],
+        "item_id": draft["items"][0]["id"],
+        "plain_id": world.propose("doctor_a", "a", "salbutamol", 4, 3).json()["id"],
         "visit_id": visit["id"],
         "patient_id": world.patient_ids["a"],
         "prescription_id": created["id"],
@@ -64,7 +86,14 @@ def call(world, method, path, caller):
         body = {"entities": [{"verdict": "confirm", "kind": "note", "title": "Smokes"}]}
     if path.endswith("/decision"):
         body = {"action": "accept_risk", "comment": "Benefit outweighs the risk"}
-    return world.client.request(method, path.format(**ids), headers=headers, json=body)
+    if path.endswith("/schedules"):
+        body = {"prescription_ids": [ids["plain_id"]], "start_date": "2027-01-11"}
+    if path.endswith("/times"):
+        body = {"item_id": ids["item_id"], "times": ["09:00"]}
+    # Reading uses the approved schedule, changing uses the draft.
+    schedule_id = ids["approved_id"] if method == "get" else ids["draft_id"]
+    url = path.format(**ids, schedule_id=schedule_id)
+    return world.client.request(method, url, headers=headers, json=body)
 
 
 def test_the_matrix_lists_every_endpoint(world):

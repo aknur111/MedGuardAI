@@ -188,6 +188,9 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 | `POST /alerts/{id}/decision` | 401 | 403 | the prescribing doctor | 403 |
 | `POST /patients/{id}/visits`, `GET /patients/{id}/visits`, `GET /visits/{id}` | 401 | 403 | own clinic | 403 |
 | `POST /visits/{id}/versions`, `POST /visits/{id}/entities` | 401 | 403 | the author of the visit | 403 |
+| `POST /patients/{id}/schedules` | 401 | 403 | own clinic | 403 |
+| `GET /schedules/{id}` | 401 | own, once approved | own clinic | 403 |
+| `POST /schedules/{id}/times`, `POST /schedules/{id}/approve` | 401 | 403 | the author of the draft | 403 |
 
 `backend/tests/test_access.py` calls every endpoint with every role and fails if a new endpoint is missing from the matrix. The local setup uses plain HTTP; a deployment must put TLS in front of the API.
 
@@ -226,6 +229,14 @@ Every sign-in (also a failed one), sign-out, record opening by a doctor, safety 
 `POST /patients/{id}/visits` saves the free-text note of up to 5,000 characters, optionally linked to the booking (FR-16). An edit is `POST /visits/{id}/versions`; earlier texts are kept and `GET /visits/{id}` returns them. `GET /patients/{id}/visits` lists the visits, newest first.
 
 `POST /visits/{id}/entities` takes the suggestions with the doctor's verdict for each: `confirm`, `edit` or `reject` (FR-18). Only confirmed and edited entities enter the patient history, with the source `visit_record`, the doctor and the visit; rejected ones are not stored there and never reach the safety check. A medicine or allergy without a `drug_id` is kept and marked `mapped: false`, so the check reports a gap. Sending an identical entity again does not duplicate it; a changed dose or code is a new entry. Every verdict and every opening of the record is journalled. The extraction that proposes entities is MED-34 and is not part of this endpoint.
+
+### Intake schedule
+
+`POST /patients/{id}/schedules` builds a draft from the doctor's own prescriptions for the patient and a `start_date` (FR-33). The meal relation comes from the prescription's intake condition (for example `after food` or `натощак`); a text that is not understood must be chosen in `relations`, it is never ignored. The generator in `backend/app/scheduling.py` keeps four hard constraints: the number of intakes a day, a minimum interval between them also over midnight, the relation to meals (breakfast 08:00, lunch 13:00, dinner 19:00) and no intake outside the course. A prescription that cannot keep them is refused with the reason. `POST /schedules/{id}/times` lets the doctor move intakes under the same constraints.
+
+`POST /schedules/{id}/approve` checks the final regimen again: each medicine against the chart, the other medicines of the schedule and the approved schedules of other doctors. New findings become alerts of the prescriptions. Approval is refused while any critical alert has no accepted risk, and after a prescription was changed or cancelled. The patient sees a schedule only while it is approved; a doctor's newer approved schedule replaces that doctor's earlier one.
+
+The minimum interval is half of an even spacing, or 4 hours for paracetamol, ibuprofen and diclofenac and 6 hours for naproxen if that is longer. These values and the fixed meal times are starting assumptions to be verified by a pharmacist. The patient's list view and the PDF are MED-53.
 
 **Troubleshooting:** if `compose build requires buildx 0.17.0 or later` appears, update Docker Desktop, or build the image first with `docker build -t medguardai-api ./backend` and then run `docker compose up -d --no-build`. The image name follows the project folder name.
 
