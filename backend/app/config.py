@@ -11,6 +11,10 @@ class Settings(BaseSettings):
     app_name: str = "MedGuard API"
     # No default on purpose: credentials never live in the source code.
     database_url: str = ""
+    jwt_secret: str = ""
+    session_minutes: int = 30
+    max_failed_logins: int = 5
+    lock_minutes: int = 15
 
 
 @lru_cache
