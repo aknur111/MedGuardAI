@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
-from app.models import AuditEvent
+from app.models import AuditEvent, Doctor, User
 
 CALLERS = [None, "admin", "doctor_a", "doctor_b", "patient_a", "patient_b"]
 EVERYONE = set(CALLERS)
@@ -51,6 +51,13 @@ MATRIX = {
     ("get", "/appointments/mine"): {"patient_a", "patient_b"},
     ("post", "/appointments/{appointment_id}/cancel"): {"doctor_a", "patient_a"},
     ("post", "/appointments/{appointment_id}/questionnaire"): {"patient_a"},
+    ("get", "/admin/statistics"): {"admin"},
+    ("get", "/admin/clinics"): {"admin"},
+    ("post", "/admin/doctors/{doctor_id}/activation"): {"admin"},
+    ("get", "/admin/journal/logins"): {"admin"},
+    ("get", "/admin/journal/events"): {"admin"},
+    ("get", "/admin/journal/logins.csv"): {"admin"},
+    ("get", "/admin/journal/events.csv"): {"admin"},
 }
 
 
@@ -83,7 +90,10 @@ def fixture_ids(world):
     draft = schedule()
     hour = next(HOURS)
     appointment = world.book("patient_a", world.add_slot(hours=hour)).json()
+    with world.session() as session:
+        doctor_b = session.scalar(select(Doctor.id).join(User).where(User.login == "doctor_b"))
     return {
+        "doctor_id": doctor_b,
         "appointment_id": appointment["id"],
         "slot_id": world.add_slot(hours=hour + 1),
         "entry_id": entry_id,
@@ -137,6 +147,8 @@ def call(world, method, path, caller):
         body = {"slots": [new_time | {"duration_minutes": 30}]}
     if path == "/slots/{slot_id}":
         body = new_time | {"duration_minutes": 30}
+    if path.endswith("/activation"):
+        body = {"active": True}
     if path.endswith("/questionnaire"):
         body = {"complaints": "Headache"}
     if path.endswith("/schedules"):
