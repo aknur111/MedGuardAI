@@ -146,7 +146,7 @@ The MedGuard diploma project documentation is organized into 11 sections.
 
 The team uses task-specific branches, commits, and pull requests to organize changes. Reviews should be requested before merging.
 
-**Naming:** a branch is named after its YouTrack task, `MED-<number>-short-description`, and every commit subject starts with the task, `MED-<number>: What the commit does`. Merge commits are allowed as they are.
+**Naming:** a branch is named after its YouTrack task, `MED-<number>-short-description`, and every commit subject starts with the task, `MED-<number>: What the commit does`. Merge commits are allowed as they are, and a pull request from `dev` into `main` is not checked, because its commits were checked in their own pull requests.
 
 **CI** (`.github/workflows/ci.yml`, GitHub Actions) runs on every pull request and on pushes to `main` and `dev`:
 

@@ -3,6 +3,8 @@
 #  - the branch name contains a YouTrack task number, e.g. MED-26-frontend-skeleton;
 #  - every commit subject of the pull request starts with it, e.g. "MED-26: Add ...".
 # Merge commits ("Merge branch ...", "Merge pull request ...") are allowed.
+# A pull request from dev or main (a release, dev into main) is not checked: its
+# commits were checked in their own pull requests, and dev's history has older ones.
 #
 # Usage: check-names.sh <branch> <base-sha> <head-sha>
 set -euo pipefail
@@ -12,6 +14,13 @@ base="$2"
 head="$3"
 task='MED-[0-9]+'
 failed=0
+
+case "$branch" in
+  dev | main)
+    echo "ok   $branch is a long-lived branch; its commits were checked in their own pull requests"
+    exit 0
+    ;;
+esac
 
 if [[ "$branch" =~ $task ]]; then
   echo "ok   branch $branch"
