@@ -240,6 +240,8 @@ class Rule(Base):
     drug_id: Mapped[int | None] = mapped_column(ForeignKey("drugs.id"), index=True)
     other_drug_id: Mapped[int | None] = mapped_column(ForeignKey("drugs.id"))
     drug_class: Mapped[str | None] = mapped_column(String(100))
+    # Allergy rules: the class that cross-reacts with drug_class.
+    other_drug_class: Mapped[str | None] = mapped_column(String(100))
     condition_code: Mapped[str | None] = mapped_column(String(16))
     mechanism: Mapped[str] = mapped_column(Text)
     recommendation: Mapped[str] = mapped_column(Text)
@@ -247,6 +249,26 @@ class Rule(Base):
     source_version: Mapped[str] = mapped_column(String(50))
     source_date: Mapped[date]
     active: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+
+
+class DoseLimit(Base):
+    """Label range of a substance for an age window, in milligrams (FR-26)."""
+
+    __tablename__ = "dose_limits"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    drug_id: Mapped[int] = mapped_column(ForeignKey("drugs.id"), index=True)
+    min_age_years: Mapped[int]
+    max_age_years: Mapped[int | None]
+    max_single_mg: Mapped[float]
+    max_daily_mg: Mapped[float]
+    source: Mapped[str] = mapped_column(String(200))
+    source_version: Mapped[str] = mapped_column(String(50))
+    source_date: Mapped[date]
+
+    __table_args__ = (
+        CheckConstraint("max_single_mg > 0 and max_daily_mg > 0", name="positive_limits"),
+    )
 
 
 class LabelChunk(Base):

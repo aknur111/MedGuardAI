@@ -8,3 +8,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# Long sentences of the knowledge base are data, not code.
+"app/engine/curated.py" = ["E501"]

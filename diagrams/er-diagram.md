@@ -7,6 +7,7 @@ erDiagram
     users |o--o{ audit_events : "user_id"
     clinics ||--o{ doctors : "clinic_id"
     users ||--o| doctors : "user_id"
+    drugs ||--o{ dose_limits : "drug_id"
     drugs ||--o{ drug_names : "drug_id"
     drugs ||--o{ label_chunks : "drug_id"
     clinics |o--o{ patients : "clinic_id"
@@ -69,6 +70,17 @@ erDiagram
         string full_name
         string specialty
     }
+    dose_limits {
+        integer id PK
+        integer drug_id FK
+        integer min_age_years
+        integer max_age_years
+        double max_single_mg
+        double max_daily_mg
+        string source
+        string source_version
+        date source_date
+    }
     drug_names {
         integer id PK
         integer drug_id FK
@@ -102,6 +114,7 @@ erDiagram
         integer drug_id FK
         integer other_drug_id FK
         string drug_class
+        string other_drug_class
         string condition_code
         text mechanism
         text recommendation
