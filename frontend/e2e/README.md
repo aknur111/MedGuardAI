@@ -12,6 +12,8 @@
 
 `patient-flow.spec.ts` (MED-48): a new patient registers (checking the 3-minute limit of FR-04), adds history entries and sees their label and date, withdraws one, books a free time, cancels it, and sees only an approved schedule under «Лекарства».
 
+`admin-flow.spec.ts` (MED-49): the administrator sees the counts per clinic, switches a doctor's access off (with the API, that doctor's sign-in is then refused) and back on, finds both switches in the event journal without the doctor's name, filters the login journal by failures and checks a wrong date range, and exports the CSV with the same columns and rows as the table.
+
 ## Run
 
 ```bash
