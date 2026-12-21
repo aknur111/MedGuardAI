@@ -1,6 +1,8 @@
 import os
 import secrets
+import sys
 from datetime import date
+from pathlib import Path
 
 import pytest
 from alembic import command
@@ -9,6 +11,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "data"))
+
+import catalog  # noqa: E402
 
 # Tests that need PostgreSQL run only when TEST_DATABASE_URL points to a server.
 # A separate database is created for them, so development data is never touched.
@@ -45,11 +51,12 @@ def alembic_config():
 class World:
     """Two clinics, one doctor and one patient in each, and an administrator."""
 
-    def __init__(self, client, engine, password, patient_ids):
+    def __init__(self, client, engine, password, patient_ids, drug_ids):
         self.client = client
         self.engine = engine
         self.password = password
         self.patient_ids = patient_ids
+        self.drug_ids = drug_ids
 
     def session(self):
         return Session(self.engine)
@@ -57,6 +64,36 @@ class World:
     def sign_in(self, login, password=None):
         body = {"login": login, "password": password or self.password}
         return self.client.post("/auth/login", json=body)
+
+    def add_entry(self, letter, kind, title, ingredient=None, code=None, status="active"):
+        """Put an entry into the chart of patient A or B."""
+        from app import models as m
+
+        with self.session() as session:
+            drug_id = self.drug_ids[ingredient] if ingredient else None
+            session.add(
+                m.HistoryEntry(
+                    patient_id=self.patient_ids[letter],
+                    kind=m.EntryKind(kind),
+                    title=title,
+                    code=code,
+                    drug_id=drug_id,
+                    source=m.EntrySource.DOCTOR_CONFIRMED,
+                    status=m.EntryStatus(status),
+                )
+            )
+            session.commit()
+
+    def propose(self, login, letter, ingredient, dose_mg=500, times=3, days=5, **extra):
+        body = {
+            "drug_id": self.drug_ids[ingredient],
+            "dose_mg": dose_mg,
+            "times_per_day": times,
+            "duration_days": days,
+            **extra,
+        }
+        url = f"/patients/{self.patient_ids[letter]}/prescriptions"
+        return self.client.post(url, json=body, headers=self.headers(login))
 
     @staticmethod
     def bearer(token):
@@ -72,6 +109,7 @@ def world(database_url, alembic_config, monkeypatch):
     from app.config import get_settings
     from app.db import get_engine
     from app.main import create_app
+    from app.safety_data import seed_curated
     from app.security import hash_password
 
     monkeypatch.setenv("JWT_SECRET", secrets.token_hex(32))
@@ -80,6 +118,7 @@ def world(database_url, alembic_config, monkeypatch):
     password = secrets.token_urlsafe(12)
     password_hash = hash_password(password)
     patient_ids = {}
+    drug_ids = {}
 
     with Session(get_engine()) as session:
 
@@ -113,8 +152,14 @@ def world(database_url, alembic_config, monkeypatch):
             session.add(patient)
             session.flush()
             patient_ids[letter] = patient.id
+        for ingredient, (drug_class, _) in catalog.DRUGS.items():
+            drug = m.Drug(ingredient=ingredient, drug_class=drug_class)
+            session.add(drug)
+            session.flush()
+            drug_ids[ingredient] = drug.id
+        seed_curated(session)
         session.commit()
 
     with TestClient(create_app()) as client:
-        yield World(client, get_engine(), password, patient_ids)
+        yield World(client, get_engine(), password, patient_ids, drug_ids)
     get_engine().dispose()

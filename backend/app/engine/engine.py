@@ -30,6 +30,10 @@ def run_checks(patient: Patient, proposal: Proposal, knowledge: Knowledge) -> Re
     """
     findings: list[Finding] = []
     gaps: list[Gap] = []
+    # An empty knowledge base would otherwise look like "nothing found" (NFR-04).
+    for kind in (Kind.INTERACTION, Kind.CONTRAINDICATION):
+        if not any(rule.kind == kind for rule in knowledge.rules):
+            gaps.append(Gap(kind, f"No {kind.value} rules are loaded"))
     for check in (check_interactions, check_allergies, check_contraindications, check_duplication):
         found, missing = check(patient, proposal, knowledge)
         findings += found

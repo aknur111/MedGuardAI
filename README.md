@@ -148,7 +148,7 @@ The team uses task-specific branches, commits, and pull requests to organize cha
 
 ## Setup and Run Status
 
-The backend (FastAPI and PostgreSQL with pgvector) can be started and has sign-in with three roles. The rule engine of the safety check exists, but its API and the user interface are not implemented yet.
+The backend (FastAPI and PostgreSQL with pgvector) can be started and has sign-in with three roles. The safety check works through the API, but the user interface is not implemented yet.
 
 **Prerequisites:** Docker Desktop with Docker Compose and Buildx 0.17 or newer. Python 3.12 for running the tests without Docker.
 
@@ -183,6 +183,9 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 | `GET /health`, `POST /auth/login` | yes | yes | yes | yes |
 | `GET /auth/me`, `POST /auth/logout` | 401 | yes | yes | yes |
 | `GET /patients/{id}` | 401 | own record | own clinic | 403 |
+| `POST /patients/{id}/prescriptions` | 401 | 403 | own clinic | 403 |
+| `GET /prescriptions/{id}` | 401 | own | own clinic | 403 |
+| `POST /alerts/{id}/decision` | 401 | 403 | the prescribing doctor | 403 |
 
 `backend/tests/test_access.py` calls every endpoint with every role and fails if a new endpoint is missing from the matrix. The local setup uses plain HTTP; a deployment must put TLS in front of the API.
 
@@ -207,6 +210,14 @@ set -a; . ./.env; set +a; backend/.venv/bin/python data/load_curated_knowledge.p
 ```
 
 Duplicate therapy with the same substance is critical and with the same class is review. These two levels are a design choice to confirm with the physician from the interview.
+
+### Safety check API
+
+`POST /patients/{id}/prescriptions` takes `drug_id`, `dose_mg`, `times_per_day`, `duration_days`, an optional `intake_condition` and an optional `visit_id` (FR-21). It stores the proposal, runs the engine at once on the active medicines, allergies and diagnoses of the chart, stores every alert with all elements of FR-28 and returns them. The reply carries `summary` (`alerts`, `no_findings` or `insufficient_data`), `gaps`, `dose_status`, the alerts critical first, and `open_critical`, the number of critical alerts without a decision. An empty knowledge base gives `insufficient_data`, never `no_findings`. `GET /prescriptions/{id}` returns the stored result unchanged.
+
+`POST /alerts/{id}/decision` lets the prescribing doctor answer one alert with `accept_risk`, `change` or `cancel`. Accepting a risk without a non-blank `comment` is rejected with 422 (FR-29). An alert gets one decision, and the alert itself is never removed. Accepted risks appear in `accepted_risks` on `GET /patients/{id}` with the doctor, time and comment.
+
+Every sign-in (also a failed one), sign-out, record opening by a doctor, safety check and decision writes an audit event with the user, role, time, action and object identifier, never clinical text (FR-45). The application has no endpoint that edits or deletes events, and the database refuses updates. `backend/tests/test_audit_script.py` runs 20 scripted actions and checks that exactly 20 correct events exist.
 
 **Troubleshooting:** if `compose build requires buildx 0.17.0 or later` appears, update Docker Desktop, or build the image first with `docker build -t medguardai-api ./backend` and then run `docker compose up -d --no-build`. The image name follows the project folder name.
 

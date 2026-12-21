@@ -3,16 +3,28 @@
 Every endpoint that works with one patient depends on `AccessiblePatient`.
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app import audit
 from app.api.deps import SessionDep, require_roles
-from app.models import Doctor, Patient, Role, User
+from app.models import (
+    Alert,
+    Decision,
+    DecisionAction,
+    Doctor,
+    Drug,
+    Patient,
+    Prescription,
+    Role,
+    Severity,
+    User,
+)
 
 router = APIRouter(prefix="/patients", tags=["patients"])
 
@@ -37,6 +49,18 @@ def accessible_patient(patient_id: int, user: ClinicalUser, session: SessionDep)
 AccessiblePatient = Annotated[Patient, Depends(accessible_patient)]
 
 
+class AcceptedRiskOut(BaseModel):
+    """A risk a doctor accepted, kept visible on the card (FR-29)."""
+
+    alert_id: int
+    drug: str
+    level: Severity
+    conflicting: str
+    comment: str
+    doctor: str
+    decided_at: datetime
+
+
 class PatientOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -46,11 +70,40 @@ class PatientOut(BaseModel):
     birth_date: date
     sex: str
     phone: str | None
+    accepted_risks: list[AcceptedRiskOut] = []
+
+
+def accepted_risks(session: Session, patient_id: int) -> list[AcceptedRiskOut]:
+    rows = session.execute(
+        select(Decision, Alert, Drug.ingredient, Doctor.full_name)
+        .join(Alert, Alert.id == Decision.alert_id)
+        .join(Prescription, Prescription.id == Alert.prescription_id)
+        .join(Drug, Drug.id == Prescription.drug_id)
+        .join(Doctor, Doctor.id == Decision.doctor_id)
+        .where(
+            Prescription.patient_id == patient_id,
+            Decision.action == DecisionAction.ACCEPT_RISK,
+        )
+        .order_by(Decision.created_at.desc(), Decision.id.desc())
+    )
+    return [
+        AcceptedRiskOut(
+            alert_id=alert.id,
+            drug=ingredient,
+            level=alert.severity,
+            conflicting=alert.conflicting_item,
+            comment=decision.comment,
+            doctor=doctor,
+            decided_at=decision.created_at,
+        )
+        for decision, alert, ingredient, doctor in rows
+    ]
 
 
 @router.get("/{patient_id}", response_model=PatientOut)
 def read_patient(patient: AccessiblePatient, user: ClinicalUser, session: SessionDep) -> PatientOut:
     profile = PatientOut.model_validate(patient)
+    profile.accepted_risks = accepted_risks(session, patient.id)
     if user.role is Role.DOCTOR:
         audit.record(session, user, "open_record", object_type="patient", object_id=patient.id)
         session.commit()

@@ -12,6 +12,7 @@ from app.engine.types import (
     Allergy,
     Condition,
     DoseStatus,
+    Knowledge,
     Level,
     Medicine,
     Patient,
@@ -168,3 +169,19 @@ def test_the_inputs_cannot_be_changed_by_a_run():
         chart.age_years = 1
     with pytest.raises(FrozenInstanceError):
         plan.dose_mg = 1
+
+
+def test_an_empty_knowledge_base_gives_insufficient_data_not_no_findings():
+    empty = Knowledge()
+
+    result = run_checks(patient(), proposal("paracetamol", 500, 3), empty)
+
+    assert result.findings == ()
+    assert result.summary == Summary.INSUFFICIENT_DATA
+    assert {g.kind.value for g in result.gaps} >= {"interaction", "contraindication"}
+
+
+def test_a_knowledge_base_with_rules_adds_no_such_gap():
+    result = run_checks(patient(), proposal("paracetamol", 500, 3), KNOWLEDGE)
+
+    assert result.gaps == ()
