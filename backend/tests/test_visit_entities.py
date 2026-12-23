@@ -168,3 +168,39 @@ def test_every_verdict_is_journalled(world, visit):
         ("edit_entity", "history_entry", second.id),
         ("reject_entity", "visit", visit),
     ]
+
+
+def test_a_medicine_typed_by_hand_gets_its_substance_from_the_name(world, visit):
+    with world.session() as session:
+        session.add(m.DrugName(drug_id=world.drug_ids["ibuprofen"], name="Нурофен", is_brand=True))
+        session.commit()
+
+    response = send(world, visit, entity(kind="medication", title="Нурофен 200 мг"))
+
+    saved = response.json()["saved"]
+    assert [e["mapped"] for e in saved] == [True]
+    with world.session() as session:
+        entry = session.get(m.HistoryEntry, saved[0]["id"])
+        assert session.get(m.Drug, entry.drug_id).ingredient == "ibuprofen"
+
+
+def test_an_allergy_to_a_group_typed_by_hand_carries_the_group(world, visit):
+    response = send(world, visit, entity(kind="allergy", title="Пенициллины"))
+
+    with world.session() as session:
+        entry = session.get(m.HistoryEntry, response.json()["saved"][0]["id"])
+        assert session.get(m.Drug, entry.drug_id).drug_class == "penicillin"
+
+
+def test_a_diagnosis_typed_by_hand_gets_its_icd10_code(world, visit):
+    response = send(world, visit, entity(kind="condition", title="Острый тонзиллит"))
+
+    assert response.json()["saved"][0]["code"] == "J03.9"
+    body = world.propose("doctor_a", "a", "paracetamol").json()
+    assert "diagnosis has no ICD-10 code" not in str(body)
+
+
+def test_a_code_or_medicine_chosen_by_the_doctor_is_kept(world, visit):
+    response = send(world, visit, entity(kind="condition", title="Острый тонзиллит", code="J35.0"))
+
+    assert response.json()["saved"][0]["code"] == "J35.0"
