@@ -324,8 +324,20 @@ class LabelChunk(Base):
     source: Mapped[str] = mapped_column(String(200))
     source_version: Mapped[str] = mapped_column(String(50))
     source_date: Mapped[date]
-    # The dimension is fixed once the embedding model is chosen (MED-28).
-    embedding: Mapped[list[float] | None] = mapped_column(Vector())
+    # Where the passage can be read in full (DailyMed), and a hash to spot duplicates.
+    source_url: Mapped[str | None] = mapped_column(String(300))
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    # bge-m3 vectors (MED-28); searched by cosine distance through the HNSW index.
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(1024))
+
+    __table_args__ = (
+        Index(
+            "ix_label_chunks_embedding",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
 
 
 class Prescription(Base):
