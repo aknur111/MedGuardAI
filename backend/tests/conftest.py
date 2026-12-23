@@ -15,17 +15,39 @@ from sqlalchemy.orm import Session
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "data"))
 
 import catalog  # noqa: E402
+from db_guard import UnsafeTestDatabase, check_test_database  # noqa: E402
 
 # Tests that need PostgreSQL run only when TEST_DATABASE_URL points to a server.
 # A separate database is created for them, so development data is never touched.
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
 
 
+def _checked_test_url() -> str:
+    """The test database URL, after making sure that dropping it is safe."""
+    try:
+        check_test_database(TEST_DATABASE_URL, os.environ.get("DATABASE_URL", ""))
+    except UnsafeTestDatabase as error:
+        pytest.fail(str(error), pytrace=False)
+    return TEST_DATABASE_URL
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _remove_test_database_at_the_end():
+    """The databases of the tests do not outlive the run."""
+    yield
+    if TEST_DATABASE_URL:
+        url = make_url(_checked_test_url())
+        admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+        with admin.connect() as connection:
+            connection.execute(text(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)'))
+        admin.dispose()
+
+
 @pytest.fixture
 def database_url(monkeypatch):
     if not TEST_DATABASE_URL:
         pytest.skip("TEST_DATABASE_URL is not set")
-    url = make_url(TEST_DATABASE_URL)
+    url = make_url(_checked_test_url())
     admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
     with admin.connect() as connection:
         connection.execute(text(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)'))

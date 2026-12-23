@@ -94,6 +94,33 @@ def test_history_has_all_sources_and_bookings_stay_inside_the_clinic(engine):
     assert foreign == 0
 
 
+def test_nobody_is_booked_with_two_doctors_at_once(engine):
+    clashes = scalar(
+        engine,
+        """
+        select count(*) from (
+            select a.patient_id, s.starts_at from appointments a
+            join slots s on s.id = a.slot_id
+            group by a.patient_id, s.starts_at having count(*) > 1
+        ) as doubled
+        """,
+    )
+
+    assert scalar(engine, "select count(*) from appointments") > 0
+    assert clashes == 0
+
+
+def test_clinic_names_are_invented_and_phones_have_the_registered_form(engine):
+    from app.api.profile import normalise_phone
+
+    with engine.connect() as connection:
+        names = connection.execute(text("select name from clinics")).scalars().all()
+        phones = connection.execute(text("select phone from patients")).scalars().all()
+
+    assert names and all(name.startswith("Учебная") for name in names)
+    assert all(normalise_phone(phone) == phone for phone in phones)
+
+
 def test_a_filled_database_is_not_overwritten(engine):
     with Session(engine) as session, pytest.raises(RuntimeError, match="not empty"):
         generate_synthetic.build(

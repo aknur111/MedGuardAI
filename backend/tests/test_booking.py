@@ -1,3 +1,4 @@
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
@@ -56,6 +57,41 @@ def test_two_parallel_attempts_on_one_slot_give_exactly_one_booking(world):
 
     with world.session() as session:
         assert session.scalar(select(func.count()).select_from(m.Appointment)) == 5
+
+
+def test_parallel_requests_for_overlapping_slots_of_one_patient_give_exactly_one_booking(world):
+    headers = world.headers("patient_a")
+    rounds = 6
+
+    for number in range(rounds):
+        # two different doctors, 12 minutes apart, so that the half hours overlap
+        slots = [
+            world.add_slot("doctor_a", hours=24 + 3 * number),
+            world.add_slot("doctor_b", hours=24 + 3 * number + 0.2),
+        ]
+        start = threading.Barrier(2)
+        codes = []
+
+        def send(slot_id, start=start, codes=codes):
+            start.wait()
+            response = world.client.post(f"/slots/{slot_id}/book", headers=headers)
+            codes.append(response.status_code)
+
+        threads = [threading.Thread(target=send, args=(slot,)) for slot in slots]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert sorted(codes) == [201, 409]
+
+    with world.session() as session:
+        booked = session.scalar(
+            select(func.count())
+            .select_from(m.Appointment)
+            .where(m.Appointment.status == m.AppointmentStatus.BOOKED)
+        )
+    assert booked == rounds
 
 
 def test_one_patient_cannot_hold_two_bookings_at_the_same_time(world):
