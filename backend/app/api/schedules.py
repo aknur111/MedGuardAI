@@ -1,4 +1,4 @@
-"""Intake schedules: draft, edit and approval by the doctor (UC-20, FR-33, FR-45).
+"""Intake schedules: draft, edit and approval by the doctor (UC-20, FR-33, FR-35, FR-45).
 
 Before approval the whole regimen is checked again, each medicine against the chart and
 against the other medicines the patient will take at the same time. New findings are
@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import audit, scheduling
+from app.api.appointments import PatientUser
 from app.api.deps import SessionDep
 from app.api.patients import AccessiblePatient, ClinicalUser, accessible_patient
 from app.api.prescriptions import DoctorUser, alert_row
@@ -25,6 +26,7 @@ from app.models import (
     DecisionAction,
     Doctor,
     Drug,
+    Patient,
     Prescription,
     Role,
     Rule,
@@ -365,6 +367,19 @@ def approve(schedule_id: int, user: DoctorUser, session: SessionDep) -> Schedule
     audit.record(session, user, "approve_schedule", object_type="schedule", object_id=schedule.id)
     session.commit()
     return _schedule_out(session, schedule)
+
+
+# Declared before /schedules/{schedule_id}, which would read "mine" as an id.
+@router.get("/schedules/mine", response_model=list[ScheduleOut])
+def my_schedules(user: PatientUser, session: SessionDep) -> list[ScheduleOut]:
+    """The patient's approved schedules, one per doctor, without the doctor's alerts."""
+    schedules = session.scalars(
+        select(Schedule)
+        .join(Patient, Patient.id == Schedule.patient_id)
+        .where(Patient.user_id == user.id, Schedule.status == ScheduleStatus.APPROVED)
+        .order_by(Schedule.start_date, Schedule.id)
+    )
+    return [_schedule_out(session, schedule, with_alerts=False) for schedule in schedules]
 
 
 @router.get("/schedules/{schedule_id}", response_model=ScheduleOut)
