@@ -1,8 +1,8 @@
-# Interview P1: physician, Mediker clinic at Astana IT University
+# Interview P1: physician of a university clinic
 
 Task: MED-16. Section 2 of the project documentation (Evidence of relevance).
 
-- **Participant:** P1, a practising physician of the Mediker clinic located at Astana IT University. Anonymous; the name is not recorded in this repository.
+- **Participant:** P1, a practising physician of a university clinic. Anonymous; neither the name nor the clinic is recorded in this repository.
 - **Method:** semi-structured interview, 15 open questions, about 30 to 40 minutes. Answers were written down by the interviewer and then read and confirmed by the physician.
 - **Consent:** the physician signed an informed-consent form that allows anonymous use of the answers for academic purposes. The signed form is kept by the team and is not stored in the repository.
 - **Date:** October 2026.
@@ -11,7 +11,7 @@ Task: MED-16. Section 2 of the project documentation (Evidence of relevance).
 
 ### Q1. Where do you work and which patients do you see most often: age, chronic conditions, number of medications taken at the same time?
 
-I work as a physician at the Mediker clinic based at Astana IT University. The main flow is students aged 17–25 and university staff. Students most often come with acute respiratory infections, gastritis, headaches, allergies, anxiety and sleep problems during exams, and sports injuries. Some have chronic conditions: bronchial asthma, atopic dermatitis, type 1 diabetes, epilepsy. Staff over 40 come with hypertension, type 2 diabetes and thyroid disorders. Students usually take 1–3 drugs; staff sometimes take 4–6.
+I work as a physician at a university clinic. The main flow is students aged 17–25 and university staff. Students most often come with acute respiratory infections, gastritis, headaches, allergies, anxiety and sleep problems during exams, and sports injuries. Some have chronic conditions: bronchial asthma, atopic dermatitis, type 1 diabetes, epilepsy. Staff over 40 come with hypertension, type 2 diabetes and thyroid disorders. Students usually take 1–3 drugs; staff sometimes take 4–6.
 
 ### Q2. How do you prescribe treatment for a patient who is already taking several medications? Describe your steps from collecting the medical history to writing the prescription.
 
@@ -19,7 +19,7 @@ First I open the record in our clinic's information system and look at previous 
 
 ### Q3. Where do you get information about interactions and contraindications: Vidal, RLS, package inserts, Drugs.com, experience, colleagues, something in the medical information system?
 
-Mostly package inserts and the Vidal reference book; for interactions more often Drugs.com or Medscape, because they have a convenient checker. Our clinic's information system has no automatic interaction check; it is mainly for recording visits and prescriptions. In complex cases I consult colleagues at the clinic or call a clinical pharmacologist at the main Mediker clinic.
+Mostly package inserts and the Vidal reference book; for interactions more often Drugs.com or Medscape, because they have a convenient checker. Our clinic's information system has no automatic interaction check; it is mainly for recording visits and prescriptions. In complex cases I consult colleagues at the clinic or call a clinical pharmacologist at the main clinic of our network.
 
 ### Q4. How much time does checking drug compatibility for one patient usually take? Do you do it every time or only in complex cases?
 
