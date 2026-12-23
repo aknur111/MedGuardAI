@@ -66,7 +66,8 @@ def test_no_reply_to_a_patient_carries_an_alert_or_a_decision(world):
         assert alert_data(json.loads(response.text)) == [], path
 
     # the scan really went through the patient's own pages
-    assert {"/patients/{patient_id}", "/schedules/{schedule_id}"} <= set(reached)
+    pages = {"/patients/{patient_id}", "/schedules/{schedule_id}", "/schedules/mine"}
+    assert pages <= set(reached)
     assert "/prescriptions/{prescription_id}" not in reached
     profile = {"full_name": "Patient A", "birth_date": "2000-01-01", "sex": "f"}
     changed = client.post(

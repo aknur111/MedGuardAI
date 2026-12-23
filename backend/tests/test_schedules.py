@@ -26,6 +26,10 @@ def read(world, schedule_id, login):
     return world.client.get(f"/schedules/{schedule_id}", headers=world.headers(login))
 
 
+def mine(world, login="patient_a"):
+    return world.client.get("/schedules/mine", headers=world.headers(login))
+
+
 def move(world, schedule, times, login="doctor_a"):
     body = {"item_id": schedule["items"][0]["id"], "times": times}
     return world.client.post(
@@ -81,6 +85,32 @@ def test_a_newer_schedule_replaces_the_earlier_one_for_the_patient(world):
     assert read(world, first["id"], "patient_a").status_code == 403
     assert read(world, first["id"], "doctor_a").json()["status"] == "superseded"
     assert read(world, second["id"], "patient_a").status_code == 200
+
+
+def test_the_patient_lists_the_own_approved_schedules_only(world):
+    schedule = draft(world, prescribe(world, "cetirizine")).json()
+    assert mine(world).status_code == 200 and mine(world).json() == []
+
+    approved = approve(world, schedule["id"]).json()
+
+    assert mine(world).json() == [approved]
+    assert mine(world, "patient_b").json() == []
+    for login in ("doctor_a", "admin"):
+        assert mine(world, login).status_code == 403
+    assert world.client.get("/schedules/mine").status_code == 401
+
+
+def test_the_list_leaves_out_a_replaced_schedule_and_keeps_another_doctors(world):
+    first = draft(world, prescribe(world, "cetirizine")).json()
+    approve(world, first["id"])
+    colleague = world.add_colleague()
+    other = draft(world, prescribe(world, "salbutamol", 4, 3, login=colleague), login=colleague)
+    approve(world, other.json()["id"], login=colleague)
+    newer = draft(world, prescribe(world, "omeprazole", 20), start_date="2027-01-04").json()
+    approve(world, newer["id"])
+
+    # in order of the start date; the first schedule was replaced by the newer one
+    assert [s["id"] for s in mine(world).json()] == [newer["id"], other.json()["id"]]
 
 
 def test_an_intake_condition_that_is_not_understood_must_be_chosen(world):
