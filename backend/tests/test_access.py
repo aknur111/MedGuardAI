@@ -25,11 +25,13 @@ MATRIX = {
     ("post", "/patients/{patient_id}/prescriptions"): {"doctor_a"},
     ("get", "/prescriptions/{prescription_id}"): {"doctor_a"},
     ("post", "/alerts/{alert_id}/decision"): {"doctor_a"},
+    ("post", "/alerts/{alert_id}/explanation"): {"doctor_a"},
     ("post", "/patients/{patient_id}/visits"): {"doctor_a"},
     ("get", "/patients/{patient_id}/visits"): {"doctor_a"},
     ("get", "/visits/{visit_id}"): {"doctor_a"},
     ("post", "/visits/{visit_id}/versions"): {"doctor_a"},
     ("post", "/visits/{visit_id}/entities"): {"doctor_a"},
+    ("post", "/visits/{visit_id}/extract"): {"doctor_a"},
     ("post", "/patients/{patient_id}/schedules"): {"doctor_a"},
     # The approved schedule of patient A.
     ("get", "/schedules/{schedule_id}"): {"doctor_a", "patient_a"},

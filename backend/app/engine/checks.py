@@ -167,6 +167,9 @@ def check_contraindications(patient: Patient, proposal: Proposal, knowledge: Kno
                 Gap(Kind.CONTRAINDICATION, f"The diagnosis {condition.label} has no ICD-10 code")
             )
             continue
+        # When a category rule (N18) and a narrower one (N18.4) both match the same
+        # substance or class, only the narrower one speaks: it carries the right level.
+        best: dict[tuple[str | None, str | None], Rule] = {}
         for rule in rules:
             applies = rule.ingredient in medicine.ingredients or rule.drug_class in medicine.classes
             if (
@@ -174,14 +177,19 @@ def check_contraindications(patient: Patient, proposal: Proposal, knowledge: Kno
                 and rule.condition_code
                 and _condition_matches(condition.code, rule.condition_code)
             ):
-                findings.append(
-                    _finding(
-                        rule,
-                        medicine.name,
-                        condition.label,
-                        f"Diagnosis {condition.label} ({condition.code})",
-                    )
+                target = (rule.ingredient, rule.drug_class)
+                current = best.get(target)
+                if current is None or len(rule.condition_code) > len(current.condition_code):
+                    best[target] = rule
+        for rule in best.values():
+            findings.append(
+                _finding(
+                    rule,
+                    medicine.name,
+                    condition.label,
+                    f"Diagnosis {condition.label} ({condition.code})",
                 )
+            )
     return findings, gaps
 
 

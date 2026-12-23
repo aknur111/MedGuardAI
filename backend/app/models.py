@@ -253,6 +253,37 @@ class VisitVersion(Base):
     __table_args__ = (UniqueConstraint("visit_id", "version", name="uq_visit_versions_number"),)
 
 
+class EntitySuggestion(Base):
+    """What the language model proposed for a visit note, and what the doctor did with it.
+
+    Kept so that accepted, edited and rejected suggestions can be counted (Section 9,
+    MED-34); the history itself only receives what the doctor confirmed (FR-18).
+    """
+
+    __tablename__ = "entity_suggestions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    visit_id: Mapped[int] = mapped_column(ForeignKey("visits.id"), index=True)
+    visit_version: Mapped[int]
+    model: Mapped[str] = mapped_column(String(100))
+    kind: Mapped[str] = mapped_column(String(20))
+    text: Mapped[str] = mapped_column(String(300))
+    dose: Mapped[str | None] = mapped_column(String(100))
+    frequency: Mapped[str | None] = mapped_column(String(100))
+    drug_id: Mapped[int | None] = mapped_column(ForeignKey("drugs.id"))
+    code: Mapped[str | None] = mapped_column(String(16))
+    # pending until the doctor answers; then confirm, edit or reject.
+    decision: Mapped[str] = mapped_column(String(10), default="pending", server_default="pending")
+    history_entry_id: Mapped[int | None] = mapped_column(ForeignKey("history_entries.id"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint(
+            "decision in ('pending', 'confirm', 'edit', 'reject')", name="decision_value"
+        ),
+    )
+
+
 class Drug(Base):
     __tablename__ = "drugs"
 
@@ -324,8 +355,20 @@ class LabelChunk(Base):
     source: Mapped[str] = mapped_column(String(200))
     source_version: Mapped[str] = mapped_column(String(50))
     source_date: Mapped[date]
-    # The dimension is fixed once the embedding model is chosen (MED-28).
-    embedding: Mapped[list[float] | None] = mapped_column(Vector())
+    # Where the passage can be read in full (DailyMed), and a hash to spot duplicates.
+    source_url: Mapped[str | None] = mapped_column(String(300))
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    # bge-m3 vectors (MED-28); searched by cosine distance through the HNSW index.
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(1024))
+
+    __table_args__ = (
+        Index(
+            "ix_label_chunks_embedding",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
 
 
 class Prescription(Base):
@@ -372,6 +415,30 @@ class Alert(Base):
     source_version: Mapped[str] = mapped_column(String(50))
     source_date: Mapped[date]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class AlertExplanation(Base):
+    """The doctor-facing text of an alert (MED-33, FR-32).
+
+    Kept apart from the alert so that the model cannot touch what the engine decided
+    (NFR-03). `mode` is "generated" when the text comes from the model and was checked
+    against the cited label passages, "fallback" when the rule text is shown instead.
+    """
+
+    __tablename__ = "alert_explanations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id"), unique=True)
+    mode: Mapped[str] = mapped_column(String(10))
+    text: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(String(300))
+    model: Mapped[str] = mapped_column(String(100))
+    # label_chunks ids the text cites, and every sentence the model wrote with its check.
+    passage_ids: Mapped[list[int]] = mapped_column(JSON)
+    sentences: Mapped[list[dict]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    __table_args__ = (CheckConstraint("mode in ('generated', 'fallback')", name="mode_value"),)
 
 
 class Decision(Base):
