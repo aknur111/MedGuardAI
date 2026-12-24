@@ -27,11 +27,13 @@ jobs:
         with:
           fetch-depth: 0
       - name: Check the MED number in the branch and the commits
-        run: >
-          bash .github/scripts/check-names.sh
-          "${{ github.head_ref }}"
-          "${{ github.event.pull_request.base.sha }}"
-          "${{ github.event.pull_request.head.sha }}"
+        # The branch name is written by the author of the pull request, so it reaches
+        # the shell only as a variable, never pasted into the command.
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/check-names.sh "$HEAD_REF" "$BASE_SHA" "$HEAD_SHA"
 
   parts:
     name: Find what to check
