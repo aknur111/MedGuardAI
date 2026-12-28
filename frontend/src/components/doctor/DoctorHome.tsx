@@ -23,6 +23,7 @@ import { UNKNOWN, useSession } from "@/lib/session";
 import { ageText, minutesWord, shortName } from "@/lib/text";
 import { useDoctor } from "./DoctorContext";
 import styles from "./DoctorHome.module.css";
+import { tr, useT } from "@/lib/i18n";
 
 const MODULES = [
   { href: "/doctor/visit", title: "Приём", text: "проверка назначений", tone: "blue", icon: <StethoscopeIcon size={30} /> },
@@ -40,6 +41,7 @@ function minutesBetween(from: string, to: string) {
 }
 
 export default function DoctorHome() {
+  const t = useT();
   const state = useSession();
   const router = useRouter();
   const { setSelectedId } = useDoctor();
@@ -55,7 +57,7 @@ export default function DoctorHome() {
     let cancelled = false;
     loadDay()
       .then((loaded) => !cancelled && setDay(loaded))
-      .catch((caught) => !cancelled && setDayError(caught instanceof ApiError ? caught.message : "Не удалось загрузить приёмы"));
+      .catch((caught) => !cancelled && setDayError(caught instanceof ApiError ? caught.message : tr("Не удалось загрузить приёмы")));
     return () => {
       cancelled = true;
     };
@@ -90,7 +92,7 @@ export default function DoctorHome() {
 
   return (
     <div className={styles.home}>
-      <h1 className={styles.greeting}>Добрый день{firstName && `, ${firstName}`}</h1>
+      <h1 className={styles.greeting}>{t("Добрый день")}{firstName && `, ${firstName}`}</h1>
 
       <div className={styles.top}>
         <section className={styles.next} aria-labelledby="next-title">
@@ -103,10 +105,10 @@ export default function DoctorHome() {
               <span className={styles.soon}>
                 <span className={styles.soonDot} />
                 {!day?.isToday
-                  ? `Следующий приём ${dateText(day!.date)}`
+                  ? t("Следующий приём {0}", dateText(day!.date))
                   : waitMinutes > 0
-                    ? `Следующий через ${waitMinutes} ${minutesWord(waitMinutes)}`
-                    : "Следующий сейчас"}
+                    ? t("Следующий через {0} {1}", waitMinutes, minutesWord(waitMinutes))
+                    : t("Следующий сейчас")}
               </span>
               <div className={styles.who}>
                 <Avatar name={nextPatient.full_name} size="xl" tone="strong" />
@@ -121,25 +123,25 @@ export default function DoctorHome() {
                 </div>
               </div>
               <dl className={styles.facts}>
-                <Fact icon={<AlertTriangleIcon size={16} />} tone="danger" label="Аллергия" value={nextPatient.allergies[0] ?? "нет"} />
-                <Fact icon={<HeartIcon size={16} />} tone="caution" label="Хроническое" value={nextPatient.chronic[0] ?? "нет"} />
-                <Fact icon={<PillIcon size={16} />} tone="ok" label="Принимает" value={nextPatient.medicines[0] ?? "ничего"} />
-                <Fact icon={<BookmarkIcon size={16} />} tone="info" label="Визит" value={nextPatient.lastVisit ?? "первый"} />
+                <Fact icon={<AlertTriangleIcon size={16} />} tone="danger" label={t("Аллергия")} value={nextPatient.allergies[0] ?? t("нет")} />
+                <Fact icon={<HeartIcon size={16} />} tone="caution" label={t("Хроническое")} value={nextPatient.chronic[0] ?? t("нет")} />
+                <Fact icon={<PillIcon size={16} />} tone="ok" label={t("Принимает")} value={nextPatient.medicines[0] ?? t("ничего")} />
+                <Fact icon={<BookmarkIcon size={16} />} tone="info" label={t("Визит")} value={nextPatient.lastVisit ?? t("первый")} />
               </dl>
               <div className={styles.actions}>
                 <button type="button" className={styles.secondary} onClick={() => openPatient(nextPatient.id)}>
                   <BookmarkIcon size={18} />
-                  Открыть карту
+                  {t("Открыть карту")}
                 </button>
                 <Link href="/doctor/visit" className={styles.primary} onClick={() => setSelectedId(nextPatient.id)}>
-                  Начать приём
+                  {t("Начать приём")}
                   <ArrowRightIcon size={18} />
                 </Link>
               </div>
             </>
           ) : (
             <p className={styles.empty}>
-              {dayError ?? (!day ? "Загружаем приёмы…" : next ? "Загружаем карточку пациента…" : "Ближайшую неделю приёмов нет.")}
+              {dayError ?? (!day ? t("Загружаем приёмы…") : next ? t("Загружаем карточку пациента…") : t("Ближайшую неделю приёмов нет."))}
             </p>
           )}
         </section>
@@ -152,15 +154,15 @@ export default function DoctorHome() {
             <span className={styles.moduleHalo} aria-hidden="true">
               <span className={styles.moduleIcon}>{module.icon}</span>
             </span>
-            <span className={styles.moduleTitle}>{module.title}</span>
-            <span className={styles.moduleText}>{module.text}</span>
+            <span className={styles.moduleTitle}>{t(module.title)}</span>
+            <span className={styles.moduleText}>{t(module.text)}</span>
           </Link>
         ))}
       </div>
 
       <section className={styles.day} aria-labelledby="day-title">
         <h2 id="day-title" className={styles.dayTitle}>
-          День по часам{day && !day.isToday && ` · ${dateText(day.date)}`}
+          {t("День по часам")}{day && !day.isToday && ` · ${dateText(day.date)}`}
         </h2>
         <div className={styles.timeline}>
           <button
@@ -168,7 +170,7 @@ export default function DoctorHome() {
             className={styles.pager}
             onClick={() => setOffset((value) => Math.max(0, value - VISIBLE_SLOTS / 2))}
             disabled={offset === 0}
-            aria-label="Раньше"
+            aria-label={t("Раньше")}
           >
             <ChevronLeftIcon size={20} />
           </button>
@@ -185,12 +187,12 @@ export default function DoctorHome() {
                     type="button"
                     className={`${styles.slot} ${past ? styles.past : ""} ${isNext ? styles.current : ""}`}
                     onClick={() => openPatient(slot.patientId)}
-                    aria-label={`${slot.time}, ${slot.patient}${slot.kind ? `, ${slot.kind}` : ""}. Открыть пациента`}
                   >
                     <span className={styles.slotTime}>{slot.time}</span>
                     <span className={styles.slotDot} />
                     <span className={styles.slotName}>{shortName(slot.patient)}</span>
-                    <span className={styles.slotKind}>{kindOf(slot.time, slot.patientId) ?? "приём"}</span>
+                    <span className={styles.slotKind}>{kindOf(slot.time, slot.patientId) ?? t("приём")}</span>
+                    <span className="visually-hidden">{t(". Открыть пациента")}</span>
                   </button>
                 </li>
               );
@@ -201,7 +203,7 @@ export default function DoctorHome() {
             className={styles.pager}
             onClick={() => setOffset((value) => Math.min(Math.max(0, daySlots.length - VISIBLE_SLOTS), value + VISIBLE_SLOTS / 2))}
             disabled={offset + VISIBLE_SLOTS >= daySlots.length}
-            aria-label="Позже"
+            aria-label={t("Позже")}
           >
             <ChevronRightIcon size={20} />
           </button>

@@ -19,13 +19,14 @@ import DoneStep from "./DoneStep";
 import HistoryPanel from "./HistoryPanel";
 import RecordStep from "./RecordStep";
 import styles from "./Visit.module.css";
+import { useT, tr } from "@/lib/i18n";
 
 type Step = "record" | "confirm" | "done";
 
 function message(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
-    if (error.status === 403) return "Нет доступа к этому пациенту или приёму.";
-    if (error.status === 422) return `Сервер не принял данные: ${error.message}`;
+    if (error.status === 403) return tr("Нет доступа к этому пациенту или приёму.");
+    if (error.status === 422) return tr("Сервер не принял данные: {0}", error.message);
     return error.message;
   }
   return fallback;
@@ -34,6 +35,7 @@ function message(error: unknown, fallback: string): string {
 // The visit flow of FR-16 and FR-18: write the note, let the model suggest
 // entities, decide on each one, and only then store them.
 export default function VisitFlow() {
+  const t = useT();
   const { selectedId, setSelectedId } = useDoctor();
   const [step, setStep] = useState<Step>("record");
   const [patient, setPatient] = useState<PatientListItem | null>(null);
@@ -72,7 +74,7 @@ export default function VisitFlow() {
     if (!patient || !note) return;
     setError(null);
     try {
-      setBusy("Сохраняем…");
+      setBusy(t("Сохраняем…"));
       let current = visit;
       if (!current) {
         const created = await api.createVisit(patient.id, note);
@@ -82,7 +84,7 @@ export default function VisitFlow() {
         current = { id: updated.id, note: updated.note };
       }
       setVisit(current);
-      setBusy("Разбираем…");
+      setBusy(t("Разбираем…"));
       const found = await api.extract(current.id);
       setExtraction(found);
       setDecisions(found.suggestions.map(() => ({ state: "pending" })));
@@ -90,7 +92,7 @@ export default function VisitFlow() {
       setStale(false);
       setStep("confirm");
     } catch (caught) {
-      setError(message(caught, "Не удалось сохранить и разобрать запись. Попробуйте ещё раз."));
+      setError(message(caught, t("Не удалось сохранить и разобрать запись. Попробуйте ещё раз.")));
     } finally {
       setBusy(null);
     }
@@ -103,7 +105,7 @@ export default function VisitFlow() {
     try {
       entities = toEntities(extraction.suggestions, decisions, manual);
     } catch {
-      setError("Сначала решите судьбу каждой находки.");
+      setError(t("Сначала решите судьбу каждой находки."));
       return;
     }
     if (entities.length === 0) {
@@ -112,7 +114,7 @@ export default function VisitFlow() {
       return;
     }
     try {
-      setBusy("Сохраняем…");
+      setBusy(t("Сохраняем…"));
       setResult(await api.decideEntities(visit.id, entities));
       setStep("done");
     } catch (caught) {
@@ -120,7 +122,7 @@ export default function VisitFlow() {
         setStale(true);
         setError(null);
       } else {
-        setError(message(caught, "Не удалось сохранить решения. Попробуйте ещё раз."));
+        setError(message(caught, t("Не удалось сохранить решения. Попробуйте ещё раз.")));
       }
     } finally {
       setBusy(null);

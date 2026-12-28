@@ -1,3 +1,4 @@
+import { labels, tr } from "@/lib/i18n";
 // The hard rules of an intake schedule, the same as backend/app/scheduling.py (FR-33):
 // the prescribed number of intakes a day, a minimum interval also over midnight, the
 // relation to meals. The screen checks an edit with them before sending it; the backend
@@ -7,14 +8,14 @@ export type Meal = "any" | "before_meal" | "with_meal" | "after_meal" | "empty_s
 
 export const MEALS: Meal[] = ["any", "before_meal", "with_meal", "after_meal", "empty_stomach", "bedtime"];
 
-export const MEAL_LABEL: Record<Meal, string> = {
+export const MEAL_LABEL: Record<Meal, string> = labels({
   any: "в любое время",
   before_meal: "до еды",
   with_meal: "во время еды",
   after_meal: "после еды",
   empty_stomach: "натощак",
   bedtime: "на ночь",
-};
+});
 
 // Breakfast, lunch and dinner assumed for every patient in this version.
 export const MEAL_TIMES = [8 * 60, 13 * 60, 19 * 60];
@@ -87,18 +88,18 @@ export type RuleItem = { ingredient: string; timesPerDay: number; meal: Meal };
 // Every rule the daily times break, in Russian; empty when they keep all of them.
 export function violations(item: RuleItem, times: number[]): string[] {
   const problems: string[] = [];
-  if (times.length !== item.timesPerDay) problems.push(`Назначено ${item.timesPerDay} приёма в день, указано ${times.length}`);
-  if (times.some((minute) => minute < 0 || minute >= DAY)) return [...problems, "Время вне суток"];
+  if (times.length !== item.timesPerDay) problems.push(tr("Назначено {0} приёма в день, указано {1}", item.timesPerDay, times.length));
+  if (times.some((minute) => minute < 0 || minute >= DAY)) return [...problems, tr("Время вне суток")];
   const ordered = [...times].sort((a, b) => a - b);
-  if (new Set(ordered).size !== ordered.length) problems.push("Два приёма в одно время");
+  if (new Set(ordered).size !== ordered.length) problems.push(tr("Два приёма в одно время"));
   const minimum = minimumIntervalMinutes(item.ingredient, item.timesPerDay);
   if (ordered.length > 1) {
     const gaps = ordered.slice(1).map((minute, i) => minute - ordered[i]);
     gaps.push(DAY - ordered[ordered.length - 1] + ordered[0]);
-    if (Math.min(...gaps) < minimum) problems.push(`Между приёмами нужно не меньше ${minimum / 60} ч`);
+    if (Math.min(...gaps) < minimum) problems.push(tr("Между приёмами нужно не меньше {0} ч", minimum / 60));
   }
   for (const minute of ordered) {
-    if (!keepsMeal(minute, item.meal)) problems.push(`${formatTime(minute)} не подходит: ${MEAL_LABEL[item.meal]}`);
+    if (!keepsMeal(minute, item.meal)) problems.push(tr("{0} не подходит: {1}", formatTime(minute), MEAL_LABEL[item.meal]));
   }
   return problems;
 }

@@ -20,6 +20,7 @@ import {
   type Checked,
 } from "@/lib/prescriptions";
 import styles from "./Check.module.css";
+import { useT } from "@/lib/i18n";
 
 function capital(text: string) {
   return text ? text[0].toUpperCase() + text.slice(1) : text;
@@ -30,6 +31,7 @@ function capital(text: string) {
 // «подробнее» shows the whole rule text first; the model's explanation (MED-33) is a
 // separate step and always says how it was made.
 function AlertLines({ alert, proposed }: { alert: AlertOut; proposed: string }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [explanation, setExplanation] = useState<{ text: string; mode: string | null; sources: string[] } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -50,7 +52,7 @@ function AlertLines({ alert, proposed }: { alert: AlertOut; proposed: string }) 
         sources: answer.passages.map((p) => `${p.source}, ${p.section}`),
       });
     } catch {
-      setExplanation({ text: "Объяснение сейчас недоступно.", mode: null, sources: [] });
+      setExplanation({ text: t("Объяснение сейчас недоступно."), mode: null, sources: [] });
     } finally {
       setLoading(false);
     }
@@ -76,22 +78,22 @@ function AlertLines({ alert, proposed }: { alert: AlertOut; proposed: string }) 
       </p>
       <p className={styles.source}>
         <span className={open ? styles.sourceFull : styles.sourceText} title={sourceLine(alert)}>
-          {open ? `Источник: ${sourceLine(alert)} · правило ${alert.rule_code}` : sourceShort(alert)}
+          {open ? t("Источник: {0} · правило {1}", sourceLine(alert), alert.rule_code) : sourceShort(alert)}
         </span>
         <button type="button" className={styles.inlineLink} onClick={() => setOpen(!open)} aria-expanded={open}>
-          {open ? "свернуть" : "подробнее"}
+          {open ? t("свернуть") : t("подробнее")}
         </button>
       </p>
       {open && !explanation && (
         <button type="button" className={styles.explainButton} onClick={explain} disabled={loading}>
-          {loading ? "Модель пишет объяснение…" : "Объяснение модели"}
+          {loading ? t("Модель пишет объяснение…") : t("Объяснение модели")}
         </button>
       )}
       {open && explanation && (
         <div className={styles.explanation}>
           <span className={styles.explanationMode}>{explanationModeText(explanation.mode)}</span>
           <p>{explanation.text}</p>
-          {explanation.sources.length > 0 && <p className={styles.explanationSources}>По: {explanation.sources.join("; ")}</p>}
+          {explanation.sources.length > 0 && <p className={styles.explanationSources}>{t("По:")} {explanation.sources.join("; ")}</p>}
         </div>
       )}
     </div>
@@ -99,6 +101,7 @@ function AlertLines({ alert, proposed }: { alert: AlertOut; proposed: string }) 
 }
 
 export default function MedicineCard({ check, onChanged }: { check: Checked; onChanged: (check: Checked) => void }) {
+  const t = useT();
   const [accepting, setAccepting] = useState(false);
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -130,7 +133,7 @@ export default function MedicineCard({ check, onChanged }: { check: Checked; onC
       onChanged({ ...(await api.prescription(check.id)), display: check.display });
       setAccepting(false);
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "Не удалось сохранить решение");
+      setError(caught instanceof ApiError ? caught.message : t("Не удалось сохранить решение"));
     } finally {
       setBusy(false);
     }
@@ -163,19 +166,19 @@ export default function MedicineCard({ check, onChanged }: { check: Checked; onC
       ))}
 
       {alerts.length === 0 && check.summary !== "insufficient_data" && (
-        <p className={styles.clear}>Взаимодействий, аллергий, противопоказаний и дублей не найдено.</p>
+        <p className={styles.clear}>{t("Взаимодействий, аллергий, противопоказаний и дублей не найдено.")}</p>
       )}
       {check.gaps.length > 0 && (
-        <p className={styles.gaps}>Недостаточно данных: {check.gaps.join("; ")}.</p>
+        <p className={styles.gaps}>{t("Недостаточно данных:")} {check.gaps.join("; ")}.</p>
       )}
 
       {outcome === "open" && !accepting && (
         <div className={styles.medButtons}>
           <button type="button" className={styles.outline} onClick={() => setAccepting(true)} disabled={busy}>
-            {column === "caution" ? "С обоснованием…" : "Принять риск…"}
+            {column === "caution" ? t("С обоснованием…") : t("Принять риск…")}
           </button>
           <button type="button" className={styles.ghost} onClick={() => decide("cancel")} disabled={busy}>
-            Не назначать
+            {t("Не назначать")}
           </button>
         </div>
       )}
@@ -188,7 +191,7 @@ export default function MedicineCard({ check, onChanged }: { check: Checked; onC
           }}
         >
           <label className={styles.field}>
-            <span>Почему вы принимаете риск (обязательно)</span>
+            <span>{t("Почему вы принимаете риск (обязательно)")}</span>
             <textarea
               className={styles.input}
               rows={2}
@@ -200,16 +203,16 @@ export default function MedicineCard({ check, onChanged }: { check: Checked; onC
           </label>
           <div className={styles.medButtons}>
             <button type="button" className={styles.ghost} onClick={() => setAccepting(false)} disabled={busy}>
-              Отмена
+              {t("Отмена")}
             </button>
             <button type="submit" className={styles.danger} disabled={busy || !comment.trim()}>
-              {busy ? "Сохраняем…" : "Принять риск"}
+              {busy ? t("Сохраняем…") : t("Принять риск")}
             </button>
           </div>
         </form>
       )}
-      {outcome === "accepted" && <p className={styles.decided}>Риск принят: «{accepted}»</p>}
-      {outcome === "cancelled" && <p className={styles.decidedMuted}>Не назначено</p>}
+      {outcome === "accepted" && <p className={styles.decided}>{t("Риск принят: «")}{accepted}»</p>}
+      {outcome === "cancelled" && <p className={styles.decidedMuted}>{t("Не назначено")}</p>}
       {error && (
         <p className={styles.errorText} role="alert">
           {error}

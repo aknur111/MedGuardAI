@@ -1,3 +1,4 @@
+import { currentLang, labels, plural, tr } from "@/lib/i18n";
 // The safety check of a proposed medicine (FR-20 to FR-29). Types follow
 // backend/app/api/prescriptions.py, drugs.py and explanations.py.
 
@@ -84,26 +85,26 @@ export type ExplanationOut = {
 
 export type Column = "ok" | "caution" | "no" | "look";
 
-export const COLUMNS: { key: Column; title: string; hint: string }[] = [
+export const COLUMNS: { key: Column; title: string; hint: string }[] = labels([
   { key: "ok", title: "Можно", hint: "проверка не нашла препятствий" },
   { key: "caution", title: "С осторожностью", hint: "решает врач" },
   { key: "no", title: "Нельзя", hint: "не назначать" },
   { key: "look", title: "Стоит посмотреть", hint: "справочно" },
-];
+]);
 
-export const LEVEL_LABEL: Record<Level, string> = {
+export const LEVEL_LABEL: Record<Level, string> = labels({
   critical: "нельзя",
   review: "осторожно",
   informational: "справочно",
-};
+});
 
-export const KIND_LABEL: Record<RuleKind, string> = {
+export const KIND_LABEL: Record<RuleKind, string> = labels({
   interaction: "взаимодействие",
   allergy: "аллергия",
   contraindication: "противопоказание",
   duplication: "дублирование",
   dose: "доза",
-};
+});
 
 // The column of a checked medicine: its worst alert decides (FR-27). Without critical
 // or review alerts it is "can be prescribed" only when nothing was missing: a check
@@ -119,9 +120,9 @@ export function columnOf(prescription: PrescriptionOut): Column {
 // How an explanation was made (MED-33): checked text of the model, or the rule text
 // because the model was not available.
 export function explanationModeText(mode: string | null): string {
-  if (mode === "generated") return "Объяснение модели, проверено по источникам";
-  if (mode === "fallback") return "Модель недоступна — показан текст правила";
-  return "Объяснение";
+  if (mode === "generated") return tr("Объяснение модели, проверено по источникам");
+  if (mode === "fallback") return tr("Модель недоступна — показан текст правила");
+  return tr("Объяснение");
 }
 
 // Alerts the doctor still has to answer: critical and review ones without a decision.
@@ -156,38 +157,31 @@ export function counts(prescriptions: PrescriptionOut[]): Record<Column, number>
 
 // --- Texts --------------------------------------------------------------------
 
-const DOSE_TEXT: Record<NonNullable<PrescriptionOut["dose_status"]>, string> = {
+const DOSE_TEXT: Record<NonNullable<PrescriptionOut["dose_status"]>, string> = labels({
   within_range: "в норме",
   exceeded: "выше допустимой",
   range_not_available: "диапазон не известен",
-};
+});
 
 export function doseLine(prescription: PrescriptionOut): { text: string; tone: "ok" | "bad" | "unknown" } {
   const daily = Math.round(prescription.dose_mg * prescription.times_per_day * 100) / 100;
   const status = prescription.dose_status ?? "range_not_available";
   const tone = status === "within_range" ? "ok" : status === "exceeded" ? "bad" : "unknown";
-  return { text: `${daily} мг/сут ${DOSE_TEXT[status]}`, tone };
+  return { text: tr("{0} мг/сут {1}", daily, DOSE_TEXT[status]), tone };
 }
 
 function timesText(n: number): string {
-  const last = n % 10;
-  const lastTwo = n % 100;
-  if (lastTwo >= 11 && lastTwo <= 14) return `${n} раз в день`;
-  return `${n} ${last >= 2 && last <= 4 ? "раза" : "раз"} в день`;
+  if (currentLang() === "en") return n === 1 ? "once a day" : n === 2 ? "twice a day" : `${n} times a day`;
+  return `${n} ${plural(n, ["раз", "раза", "раз"], ["", ""])} в день`;
 }
 
 function daysText(n: number): string {
-  const last = n % 10;
-  const lastTwo = n % 100;
-  if (lastTwo >= 11 && lastTwo <= 14) return `${n} дней`;
-  if (last === 1) return `${n} день`;
-  if (last >= 2 && last <= 4) return `${n} дня`;
-  return `${n} дней`;
+  return `${n} ${plural(n, ["день", "дня", "дней"], ["day", "days"])}`;
 }
 
 export function regimenLine(prescription: Pick<PrescriptionOut, "dose_mg" | "times_per_day" | "duration_days" | "intake_condition">): string {
   return [
-    `${prescription.dose_mg} мг`,
+    tr("{0} мг", prescription.dose_mg),
     timesText(prescription.times_per_day),
     daysText(prescription.duration_days),
     prescription.intake_condition,
@@ -217,8 +211,8 @@ export function sourceShort(alert: AlertOut): string {
 // --- Checks of the input --------------------------------------------------------
 
 export function commentError(comment: string): string | null {
-  if (!comment.trim()) return "Напишите, почему вы принимаете риск";
-  if (comment.length > 1000) return "Комментарий длиннее 1000 знаков";
+  if (!comment.trim()) return tr("Напишите, почему вы принимаете риск");
+  if (comment.length > 1000) return tr("Комментарий длиннее 1000 знаков");
   return null;
 }
 
@@ -228,9 +222,9 @@ export function proposalError(draft: ProposalDraft): string | null {
   const dose = Number(draft.dose.replace(",", "."));
   const times = Number(draft.times);
   const days = Number(draft.days);
-  if (!(dose > 0) || dose > 100_000) return "Доза — число мг больше нуля";
-  if (!Number.isInteger(times) || times < 1 || times > 24) return "Приёмов в день — от 1 до 24";
-  if (!Number.isInteger(days) || days < 1 || days > 365) return "Курс — от 1 до 365 дней";
+  if (!(dose > 0) || dose > 100_000) return tr("Доза — число мг больше нуля");
+  if (!Number.isInteger(times) || times < 1 || times > 24) return tr("Приёмов в день — от 1 до 24");
+  if (!Number.isInteger(days) || days < 1 || days > 365) return tr("Курс — от 1 до 365 дней");
   return null;
 }
 

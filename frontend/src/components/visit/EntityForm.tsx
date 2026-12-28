@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { draftError, ENTRY_KIND_OPTIONS, withField, type Draft } from "@/lib/visits";
 import styles from "./Visit.module.css";
+import { useT } from "@/lib/i18n";
 
 // Edits one finding, or adds one by hand.
 export default function EntityForm({
@@ -18,6 +19,7 @@ export default function EntityForm({
   onCancel: () => void;
   warnRename?: string; // the suggested medicine; renaming it drops the matched substance
 }) {
+  const t = useT();
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const set = (key: keyof Draft) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -38,7 +40,7 @@ export default function EntityForm({
     >
       <div className={styles.formRow}>
         <label className={styles.formField}>
-          <span className={styles.formLabel}>Тип</span>
+          <span className={styles.formLabel}>{t("Тип")}</span>
           <select className={styles.input} value={draft.kind} onChange={set("kind")}>
             {ENTRY_KIND_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -48,24 +50,24 @@ export default function EntityForm({
           </select>
         </label>
         <label className={`${styles.formField} ${styles.grow}`}>
-          <span className={styles.formLabel}>Название</span>
+          <span className={styles.formLabel}>{t("Название")}</span>
           <input className={styles.input} value={draft.title} onChange={set("title")} autoFocus />
         </label>
       </div>
       <div className={styles.formRow}>
         <label className={`${styles.formField} ${styles.grow}`}>
-          <span className={styles.formLabel}>{draft.kind === "medication" ? "Доза и частота" : "Подробности"}</span>
+          <span className={styles.formLabel}>{draft.kind === "medication" ? t("Доза и частота") : t("Подробности")}</span>
           <input className={styles.input} value={draft.details} onChange={set("details")} />
         </label>
         {isCondition && (
           <label className={styles.formField}>
-            <span className={styles.formLabel}>МКБ-10</span>
+            <span className={styles.formLabel}>{t("МКБ-10")}</span>
             <input className={`${styles.input} ${styles.codeInput}`} value={draft.code} onChange={set("code")} placeholder="J03.9" />
           </label>
         )}
       </div>
       {renamed && draft.kind === "medication" && (
-        <p className={styles.warnText}>Новое название не сопоставлено с веществом: врач увидит его как «не распознан».</p>
+        <p className={styles.warnText}>{t("Новое название не сопоставлено с веществом: врач увидит его как «не распознан».")}</p>
       )}
       {error && (
         <p className={styles.errorText} role="alert">
@@ -74,7 +76,7 @@ export default function EntityForm({
       )}
       <div className={styles.formButtons}>
         <button type="button" className={styles.ghost} onClick={onCancel}>
-          Отмена
+          {t("Отмена")}
         </button>
         <button type="submit" className={styles.small}>
           {submitLabel}

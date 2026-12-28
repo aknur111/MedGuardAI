@@ -26,10 +26,12 @@ import {
 import DrugSearch from "./DrugSearch";
 import MedicineCard from "./MedicineCard";
 import styles from "./Check.module.css";
+import { useT } from "@/lib/i18n";
 
 // Prototype page 7: the result of the safety check of the proposed medicines, in
 // three levels plus informational notes (FR-20, FR-27 to FR-29, NFR-11).
 export default function CheckScreen() {
+  const t = useT();
   const { visit, selectedId, setSelectedId, checks, setChecks, checkPatient, setCheckPatient, setSchedule } = useDoctor();
   const router = useRouter();
   const [patient, setPatientState] = useState<PatientListItem | null>(checkPatient ?? visit?.patient ?? null);
@@ -68,7 +70,7 @@ export default function CheckScreen() {
       setChecks((all) => [...all, { ...result, display: drug.name }]);
       setSearching(false);
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "Проверка не ответила. Попробуйте ещё раз.");
+      setError(caught instanceof ApiError ? caught.message : t("Проверка не ответила. Попробуйте ещё раз."));
     } finally {
       setBusy(false);
     }
@@ -84,18 +86,18 @@ export default function CheckScreen() {
         <span className={styles.barIcon} aria-hidden="true">
           <ShieldCheckIcon size={24} />
         </span>
-        <h1 className={styles.title}>Результат проверки</h1>
+        <h1 className={styles.title}>{t("Результат проверки")}</h1>
         <div className={styles.patient}>
           <PatientPicker patient={patient} preferredId={visit?.patient.id ?? selectedId} onChange={choosePatient} locked={busy} />
         </div>
-        <div className={styles.counters} aria-label="Итог">
-          <span className={`${styles.counter} ${styles.n_ok}`}>Можно: {totals.ok}</span>
-          <span className={`${styles.counter} ${styles.n_caution}`}>Осторожно: {totals.caution}</span>
-          <span className={`${styles.counter} ${styles.n_no}`}>Нельзя: {totals.no}</span>
+        <div className={styles.counters} aria-label={t("Итог")}>
+          <span className={`${styles.counter} ${styles.n_ok}`}>{t("Можно:")} {totals.ok}</span>
+          <span className={`${styles.counter} ${styles.n_caution}`}>{t("Осторожно:")} {totals.caution}</span>
+          <span className={`${styles.counter} ${styles.n_no}`}>{t("Нельзя:")} {totals.no}</span>
         </div>
         <button type="button" className={styles.find} onClick={() => setSearching(true)} disabled={!patient}>
           <SearchIcon size={18} />
-          Найти препарат
+          {t("Найти препарат")}
         </button>
         {searching && <DrugSearch busy={busy} onCheck={check} onClose={() => setSearching(false)} />}
       </header>
@@ -150,13 +152,13 @@ export default function CheckScreen() {
                           <p>
                             {sentence(alert.mechanism)} {sentence(alert.patient_factor)} → {alert.recommendation}
                           </p>
-                          <p className={styles.source}>Источник: {sourceLine(alert)}</p>
+                          <p className={styles.source}>{t("Источник:")} {sourceLine(alert)}</p>
                         </div>
                       )}
                     </div>
                   ))}
                 {items.length === 0 && (column.key !== "look" || info.length === 0) && (
-                  <p className={styles.empty}>{mine.length === 0 ? "—" : "Пусто"}</p>
+                  <p className={styles.empty}>{mine.length === 0 ? "—" : t("Пусто")}</p>
                 )}
               </div>
             </section>
@@ -167,19 +169,19 @@ export default function CheckScreen() {
       <footer className={styles.footer}>
         <p className={styles.footerText}>
           {!patient
-            ? "Выберите пациента."
+            ? t("Выберите пациента.")
             : mine.length === 0
-              ? "Найдите препарат по названию — проверка запустится сразу."
+              ? t("Найдите препарат по названию — проверка запустится сразу.")
               : open.length > 0
-                ? `Ждут решения: «нельзя» — ${openCritical}, «осторожно» — ${openReview}. Примите риск с комментарием или не назначайте.`
-                : "Все предупреждения решены. Принятые риски видны в карте пациента и в журнале."}
+                ? t("Ждут решения: «нельзя» — {0}, «осторожно» — {1}. Примите риск с комментарием или не назначайте.", openCritical, openReview)
+                : t("Все предупреждения решены. Принятые риски видны в карте пациента и в журнале.")}
         </p>
         <Link href="/doctor/visit" className={styles.secondary}>
-          Изменить запись приёма
+          {t("Изменить запись приёма")}
         </Link>
         <button type="button" className={styles.outlineLarge} onClick={() => window.print()} disabled={mine.length === 0}>
           <UploadIcon size={18} />
-          Экспорт PDF
+          {t("Экспорт PDF")}
         </button>
         <button
           type="button"
@@ -190,7 +192,7 @@ export default function CheckScreen() {
             router.push("/doctor/schedule");
           }}
         >
-          Составить расписание
+          {t("Составить расписание")}
         </button>
       </footer>
     </div>

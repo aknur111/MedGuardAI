@@ -1,6 +1,7 @@
 // The intake schedule of a regimen (FR-33). Types follow backend/app/api/schedules.py.
 
 import type { Meal } from "./scheduleRules";
+import { currentLang, labels } from "./i18n";
 
 export type ScheduleStatus = "draft" | "approved" | "superseded";
 
@@ -53,13 +54,16 @@ export function daysBetween(from: string, to: string): number {
 const WEEKDAYS = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
 const MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 
+const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 export function weekday(isoDate: string): string {
   const [y, m, d] = isoDate.split("-").map(Number);
-  return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return (currentLang() === "en" ? WEEKDAYS_EN : WEEKDAYS)[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 }
 
 export function dayMonth(isoDate: string): string {
-  return `${Number(isoDate.slice(8, 10))} ${MONTHS[Number(isoDate.slice(5, 7)) - 1]}`;
+  return `${Number(isoDate.slice(8, 10))} ${(currentLang() === "en" ? MONTHS_EN : MONTHS)[Number(isoDate.slice(5, 7)) - 1]}`;
 }
 
 // "20 — 26 октября", "28 октября — 3 ноября"
@@ -92,8 +96,8 @@ export function intakesOn(schedule: ScheduleOut, day: string): Intake[] {
     .sort((a, b) => a.time.localeCompare(b.time) || a.item.drug.localeCompare(b.item.drug));
 }
 
-export const STATUS_LABEL: Record<ScheduleStatus, string> = {
+export const STATUS_LABEL: Record<ScheduleStatus, string> = labels({
   draft: "черновик",
   approved: "утверждено",
   superseded: "заменено новым",
-};
+});

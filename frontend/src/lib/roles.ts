@@ -1,3 +1,4 @@
+import { labels } from "./i18n";
 // The three roles of FR-01 and what each of them sees in the navigation.
 // The values match the Role enum of the backend (backend/app/models.py).
 
@@ -13,7 +14,7 @@ type RoleConfig = {
   nav: NavItem[];
 };
 
-export const ROLE_CONFIG: Record<Role, RoleConfig> = {
+export const ROLE_CONFIG: Record<Role, RoleConfig> = labels({
   doctor: {
     label: "Врач",
     home: "/doctor",
@@ -44,7 +45,7 @@ export const ROLE_CONFIG: Record<Role, RoleConfig> = {
       { href: "/admin/events", label: "Журнал событий" },
     ],
   },
-};
+});
 
 export function isRole(value: unknown): value is Role {
   return typeof value === "string" && (ROLES as string[]).includes(value);

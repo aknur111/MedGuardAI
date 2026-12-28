@@ -22,6 +22,7 @@ import {
 } from "@/lib/adminData";
 import type { Role } from "@/lib/roles";
 import styles from "./Admin.module.css";
+import { tr, useT } from "@/lib/i18n";
 
 const RESULTS: { value: Result | null; label: string }[] = [
   { value: null, label: "Все" },
@@ -44,6 +45,7 @@ function message(caught: unknown, fallback: string): string {
 // filtered by clinic, role, date and result, and exported as CSV with the same
 // columns (FR-43). A row names the user only by a pseudonym; there is no clinical text.
 export default function Journal({ kind }: { kind: JournalKind }) {
+  const t = useT();
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   // The rows shown and the filters they were loaded for; while they differ, the view is loading.
   const [view, setView] = useState<{ key: string; rows: EventRow[]; more: boolean } | null>(null);
@@ -72,7 +74,7 @@ export default function Journal({ kind }: { kind: JournalKind }) {
     let cancelled = false;
     journal(kind, filters)
       .then((list) => !cancelled && setView({ key, rows: list, more: list.length === PAGE }))
-      .catch((caught) => !cancelled && setError(message(caught, "Не удалось загрузить журнал")));
+      .catch((caught) => !cancelled && setError(message(caught, tr("Не удалось загрузить журнал"))));
     return () => {
       cancelled = true;
     };
@@ -84,7 +86,7 @@ export default function Journal({ kind }: { kind: JournalKind }) {
       const next = await journal(kind, filters, rows?.length ?? 0);
       setView({ key, rows: [...(rows ?? []), ...next], more: next.length === PAGE });
     } catch (caught) {
-      setError(message(caught, "Не удалось загрузить журнал"));
+      setError(message(caught, t("Не удалось загрузить журнал")));
     } finally {
       setLoadingMore(false);
     }
@@ -96,7 +98,7 @@ export default function Journal({ kind }: { kind: JournalKind }) {
     try {
       download(await exportCsv(kind, filters));
     } catch (caught) {
-      setError(message(caught, "Не удалось выгрузить журнал"));
+      setError(message(caught, t("Не удалось выгрузить журнал")));
     } finally {
       setExporting(false);
     }
@@ -108,14 +110,14 @@ export default function Journal({ kind }: { kind: JournalKind }) {
   }
 
   const changed = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
-  const title = kind === "logins" ? "Журнал входов" : "Журнал событий";
+  const title = kind === "logins" ? t("Журнал входов") : t("Журнал событий");
   const list = rows ?? [];
 
   return (
     <div className={styles.page}>
       <div className={styles.headRow}>
         <div>
-          <span className={styles.kicker}>Безопасность и учёт</span>
+          <span className={styles.kicker}>{t("Безопасность и учёт")}</span>
           <h1 className={styles.title}>{title}</h1>
         </div>
         <button
@@ -124,36 +126,36 @@ export default function Journal({ kind }: { kind: JournalKind }) {
           onClick={exportView}
           disabled={exporting || invalid !== null}
         >
-          <span aria-hidden>⤓</span> {exporting ? "Выгружаем…" : "Выгрузить CSV"}
+          <span aria-hidden>⤓</span> {exporting ? t("Выгружаем…") : t("Выгрузить CSV")}
         </button>
       </div>
 
       <section className={styles.card} aria-label={title}>
-        <div className={styles.filters} role="group" aria-label="Фильтры">
-          <div className={styles.chips} role="group" aria-label="Результат">
+        <div className={styles.filters} role="group" aria-label={t("Фильтры")}>
+          <div className={styles.chips} role="group" aria-label={t("Результат")}>
             {RESULTS.map((r) => (
               <button
-                key={r.label}
+                key={t(r.label)}
                 type="button"
                 className={`${styles.chip} ${filters.result === r.value ? styles.chipOn : ""}`}
                 aria-pressed={filters.result === r.value}
                 onClick={() => set("result", r.value)}
               >
-                {r.label}
+                {t(r.label)}
               </button>
             ))}
           </div>
           <span className={styles.divider} aria-hidden />
-          <div className={styles.chips} role="group" aria-label="Роль">
+          <div className={styles.chips} role="group" aria-label={t("Роль")}>
             {ROLES.map((r) => (
               <button
-                key={r.label}
+                key={t(r.label)}
                 type="button"
                 className={`${styles.chip} ${filters.role === r.value ? styles.chipOn : ""}`}
                 aria-pressed={filters.role === r.value}
                 onClick={() => set("role", r.value)}
               >
-                {r.label}
+                {t(r.label)}
               </button>
             ))}
           </div>
@@ -161,12 +163,12 @@ export default function Journal({ kind }: { kind: JournalKind }) {
 
         <div className={styles.filters}>
           <label className={styles.field}>
-            <span>Клиника</span>
+            <span>{t("Клиника")}</span>
             <select
               value={filters.clinic_id ?? ""}
               onChange={(e) => set("clinic_id", e.target.value ? Number(e.target.value) : null)}
             >
-              <option value="">Все клиники</option>
+              <option value="">{t("Все клиники")}</option>
               {clinics.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -175,11 +177,11 @@ export default function Journal({ kind }: { kind: JournalKind }) {
             </select>
           </label>
           <label className={styles.field}>
-            <span>С даты</span>
+            <span>{t("С даты")}</span>
             <input type="date" value={filters.date_from} onChange={(e) => set("date_from", e.target.value)} />
           </label>
           <label className={styles.field}>
-            <span>По дату</span>
+            <span>{t("По дату")}</span>
             <input type="date" value={filters.date_to} onChange={(e) => set("date_to", e.target.value)} />
           </label>
           {changed && (
@@ -187,7 +189,7 @@ export default function Journal({ kind }: { kind: JournalKind }) {
                 setError(null);
                 setFilters(NO_FILTERS);
               }}>
-              Сбросить фильтры
+              {t("Сбросить фильтры")}
             </button>
           )}
         </div>
@@ -201,12 +203,12 @@ export default function Journal({ kind }: { kind: JournalKind }) {
         <table className={styles.table}>
           <thead>
             <tr>
-              <th>Время</th>
+              <th>{t("Время")}</th>
               <th>ID</th>
-              <th>Роль</th>
-              {kind === "events" && <th>Действие</th>}
-              {kind === "events" && <th>Объект</th>}
-              <th>Результат</th>
+              <th>{t("Роль")}</th>
+              {kind === "events" && <th>{t("Действие")}</th>}
+              {kind === "events" && <th>{t("Объект")}</th>}
+              <th>{t("Результат")}</th>
             </tr>
           </thead>
           <tbody>
@@ -233,7 +235,7 @@ export default function Journal({ kind }: { kind: JournalKind }) {
                 {kind === "events" && <td className={styles.strong}>{objectText(row.object_type)}</td>}
                 <td>
                   <span className={`${styles.pill} ${row.result === "success" ? styles.pillOk : styles.pillFail}`}>
-                    {row.result === "success" ? "успешно" : kind === "logins" ? "вход не выполнен" : "ошибка"}
+                    {row.result === "success" ? t("успешно") : kind === "logins" ? t("вход не выполнен") : t("ошибка")}
                   </span>
                 </td>
               </tr>
@@ -242,20 +244,20 @@ export default function Journal({ kind }: { kind: JournalKind }) {
         </table>
 
         {view?.key === key && list.length === 0 && !loading && (
-          <p className={styles.muted}>Нет записей для выбранных фильтров.</p>
+          <p className={styles.muted}>{t("Нет записей для выбранных фильтров.")}</p>
         )}
-        {loading && <p className={styles.muted}>Загружаем…</p>}
+        {loading && <p className={styles.muted}>{t("Загружаем…")}</p>}
         {more && !loading && (
           <button type="button" className={styles.ghostButton} onClick={loadMore}>
-            Показать ещё
+            {t("Показать ещё")}
           </button>
         )}
 
         <p className={styles.note}>
           {kind === "logins"
-            ? "ID в журнале условный, имён и контактов нет. Пять неверных паролей подряд блокируют вход на 15 минут."
-            : "В журнале нет диагнозов, названий препаратов и текстов записей: только тип действия и тип объекта. Любое событие можно найти по ID и времени."}{" "}
-          CSV содержит те же столбцы, что и таблица, с учётом выбранных фильтров.
+            ? t("ID в журнале условный, имён и контактов нет. Пять неверных паролей подряд блокируют вход на 15 минут.")
+            : t("В журнале нет диагнозов, названий препаратов и текстов записей: только тип действия и тип объекта. Любое событие можно найти по ID и времени.")}{" "}
+          {t("CSV содержит те же столбцы, что и таблица, с учётом выбранных фильтров.")}
         </p>
       </section>
     </div>

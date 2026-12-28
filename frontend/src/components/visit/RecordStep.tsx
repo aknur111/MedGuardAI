@@ -5,6 +5,7 @@ import type { PatientListItem } from "@/lib/patients";
 import { appendWord, composeNote, NOTE_LIMIT, type RecordFields } from "@/lib/visits";
 import PatientPicker from "./PatientPicker";
 import styles from "./Visit.module.css";
+import { useT } from "@/lib/i18n";
 
 const COMPLAINTS = [
   "Кашель", "Температура", "Боль в горле", "Насморк", "Головная боль", "Слабость", "Боль в груди",
@@ -39,6 +40,7 @@ export default function RecordStep({
   canReturn: boolean;
   onReturn: () => void;
 }) {
+  const t = useT();
   const note = composeNote(fields);
   const tooLong = note.length > NOTE_LIMIT;
   const set = (key: keyof RecordFields) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -48,63 +50,63 @@ export default function RecordStep({
     <section className={styles.card} aria-labelledby="record-title" aria-busy={busy !== null}>
       <div className={styles.cardHead}>
         <h1 id="record-title" className={styles.title}>
-          Запись приёма
+          {t("Запись приёма")}
         </h1>
-        <span className={styles.hint}>Пишите как удобно, MedGuard разберёт текст</span>
+        <span className={styles.hint}>{t("Пишите как удобно, MedGuard разберёт текст")}</span>
       </div>
 
       <PatientPicker patient={patient} preferredId={preferredId} onChange={onPatient} locked={busy !== null} />
 
       <fieldset className={styles.group} disabled={busy !== null}>
-        <legend className={styles.label}>Жалобы пациента</legend>
+        <legend className={styles.label}>{t("Жалобы пациента")}</legend>
         <div className={styles.chips}>
           {COMPLAINTS.map((word) => (
             <button key={word} type="button" className={styles.chip} onClick={() => onFields({ ...fields, complaints: appendWord(fields.complaints, word) })}>
-              {word}
+              {t(word)}
             </button>
           ))}
         </div>
         <textarea
           className={styles.textarea}
           rows={3}
-          aria-label="Жалобы"
-          placeholder="Что беспокоит, с какого дня, что принимал(а) сам(а), как менялось состояние"
+          aria-label={t("Жалобы")}
+          placeholder={t("Что беспокоит, с какого дня, что принимал(а) сам(а), как менялось состояние")}
           value={fields.complaints}
           onChange={set("complaints")}
         />
       </fieldset>
 
       <fieldset className={styles.group} disabled={busy !== null}>
-        <legend className={styles.label}>Осмотр и показатели</legend>
+        <legend className={styles.label}>{t("Осмотр и показатели")}</legend>
         <div className={styles.vitals}>
-          <input className={styles.input} aria-label="Температура, °C" placeholder="Температура, °C" inputMode="decimal" value={fields.temperature} onChange={set("temperature")} />
-          <input className={styles.input} aria-label="Давление" placeholder="Давление" value={fields.pressure} onChange={set("pressure")} />
-          <input className={styles.input} aria-label="Пульс" placeholder="Пульс" inputMode="numeric" value={fields.pulse} onChange={set("pulse")} />
-          <input className={styles.input} aria-label="Сатурация, %" placeholder="Сатурация, %" inputMode="numeric" value={fields.saturation} onChange={set("saturation")} />
+          <input className={styles.input} aria-label={t("Температура, °C")} placeholder={t("Температура, °C")} inputMode="decimal" value={fields.temperature} onChange={set("temperature")} />
+          <input className={styles.input} aria-label={t("Давление")} placeholder={t("Давление")} value={fields.pressure} onChange={set("pressure")} />
+          <input className={styles.input} aria-label={t("Пульс")} placeholder={t("Пульс")} inputMode="numeric" value={fields.pulse} onChange={set("pulse")} />
+          <input className={styles.input} aria-label={t("Сатурация, %")} placeholder={t("Сатурация, %")} inputMode="numeric" value={fields.saturation} onChange={set("saturation")} />
         </div>
         <textarea
           className={styles.textarea}
           rows={2}
-          aria-label="Осмотр"
-          placeholder="Осмотр: зев, лимфоузлы, хрипы, живот и другое"
+          aria-label={t("Осмотр")}
+          placeholder={t("Осмотр: зев, лимфоузлы, хрипы, живот и другое")}
           value={fields.exam}
           onChange={set("exam")}
         />
       </fieldset>
 
       <fieldset className={styles.group} disabled={busy !== null}>
-        <legend className={styles.label}>Диагноз</legend>
+        <legend className={styles.label}>{t("Диагноз")}</legend>
         <input
           className={styles.input}
-          aria-label="Диагноз"
-          placeholder="Напишите диагноз, код МКБ-10 можно не указывать"
+          aria-label={t("Диагноз")}
+          placeholder={t("Напишите диагноз, код МКБ-10 можно не указывать")}
           value={fields.diagnosis}
           onChange={set("diagnosis")}
         />
         <div className={styles.chips}>
           {DIAGNOSES.map((word) => (
             <button key={word} type="button" className={styles.chip} onClick={() => onFields({ ...fields, diagnosis: appendWord(fields.diagnosis, word) })}>
-              {word}
+              {t(word)}
             </button>
           ))}
         </div>
@@ -118,7 +120,7 @@ export default function RecordStep({
 
       <div className={styles.footer}>
         <p className={styles.footNote}>
-          Запись приёма сохранится. В историю пациента попадёт только то, что вы подтвердите.
+          {t("Запись приёма сохранится. В историю пациента попадёт только то, что вы подтвердите.")}
           <span className={tooLong ? styles.counterOver : styles.counter}>
             {" "}
             {note.length} / {NOTE_LIMIT}
@@ -127,7 +129,7 @@ export default function RecordStep({
         <div className={styles.footerButtons}>
           {canReturn && (
             <button type="button" className={styles.secondary} onClick={onReturn} disabled={busy !== null}>
-              К находкам
+              {t("К находкам")}
             </button>
           )}
           <button
@@ -137,16 +139,16 @@ export default function RecordStep({
             disabled={busy !== null || !patient || !note || tooLong}
           >
             <UploadIcon size={18} />
-            {busy ?? "Разобрать запись"}
+            {busy ?? t("Разобрать запись")}
           </button>
         </div>
       </div>
 
-      {busy === "Разбираем…" && (
+      {busy === t("Разбираем…") && (
         <div className={styles.overlay} role="status">
           <span className={styles.spinner} aria-hidden="true" />
-          <strong>MedGuard разбирает запись</strong>
-          <span>Модель работает на сервере клиники, обычно это 5–10 секунд.</span>
+          <strong>{t("MedGuard разбирает запись")}</strong>
+          <span>{t("Модель работает на сервере клиники, обычно это 5–10 секунд.")}</span>
         </div>
       )}
     </section>

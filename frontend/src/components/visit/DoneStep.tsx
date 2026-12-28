@@ -6,6 +6,7 @@ import type { PatientListItem } from "@/lib/patients";
 import type { EntitiesOut, EntryOut } from "@/lib/visits";
 import Stepper from "./Stepper";
 import styles from "./Visit.module.css";
+import { useT } from "@/lib/i18n";
 
 const KIND: Record<EntryOut["kind"], string> = {
   condition: "Диагноз",
@@ -16,6 +17,7 @@ const KIND: Record<EntryOut["kind"], string> = {
 };
 
 function Entries({ title, entries }: { title: string; entries: EntryOut[] }) {
+  const t = useT();
   if (entries.length === 0) return null;
   return (
     <div>
@@ -23,10 +25,10 @@ function Entries({ title, entries }: { title: string; entries: EntryOut[] }) {
       <ul className={styles.doneList}>
         {entries.map((entry) => (
           <li key={entry.id}>
-            <strong>{KIND[entry.kind]}:</strong> {entry.title}
+            <strong>{t(KIND[entry.kind])}:</strong> {entry.title}
             {entry.details && `, ${entry.details}`}
             {entry.code && <span className={styles.code}> {entry.code}</span>}
-            {!entry.mapped && <span className={styles.badgeWarn}>не распознан</span>}
+            {!entry.mapped && <span className={styles.badgeWarn}>{t("не распознан")}</span>}
           </li>
         ))}
       </ul>
@@ -46,23 +48,23 @@ export default function DoneStep({
   result: EntitiesOut;
   onRestart: () => void;
 }) {
+  const t = useT();
   const router = useRouter();
   const { setVisit, setChecks } = useDoctor();
   return (
     <section className={`${styles.card} ${styles.done}`} aria-labelledby="done-title">
       <Stepper step={3} />
       <h1 id="done-title" className={styles.title}>
-        Приём сохранён
+        {t("Приём сохранён")}
       </h1>
       <p className={styles.doneLead}>
-        {patient.full_name}: в историю добавлено {result.saved.length}, уже было {result.already_in_history.length},
-        убрано {result.rejected}. В проверку попадёт только подтверждённое.
+        {patient.full_name}{t(": в историю добавлено")} {result.saved.length}{t(", уже было")} {result.already_in_history.length}{t(", убрано")} {result.rejected}{t(". В проверку попадёт только подтверждённое.")}
       </p>
-      <Entries title="Добавлено в историю" entries={result.saved} />
-      <Entries title="Уже было в истории" entries={result.already_in_history} />
+      <Entries title={t("Добавлено в историю")} entries={result.saved} />
+      <Entries title={t("Уже было в истории")} entries={result.already_in_history} />
       <div className={styles.doneButtons}>
         <button type="button" className={styles.secondary} onClick={onRestart}>
-          Новый приём
+          {t("Новый приём")}
         </button>
         <button
           type="button"
@@ -73,7 +75,7 @@ export default function DoneStep({
             router.push("/doctor/prescriptions");
           }}
         >
-          Проверить назначение
+          {t("Проверить назначение")}
         </button>
       </div>
     </section>

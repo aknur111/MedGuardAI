@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api";
 import { clinicsWithDoctors, setActivation, statistics, type ClinicDoctors, type StatisticsOut } from "@/lib/adminData";
 import { specialtyText } from "@/lib/patientData";
 import styles from "./Admin.module.css";
+import { plural, tr, useT } from "@/lib/i18n";
 
 function initials(name: string): string {
   return name
@@ -23,6 +24,7 @@ function message(caught: unknown, fallback: string): string {
 // the switch that turns a doctor account on or off (FR-44). Only counts and the
 // doctors' own work fields are shown: no patient, appointment or clinical data.
 export default function AdminOverview() {
+  const t = useT();
   const [stats, setStats] = useState<StatisticsOut | null>(null);
   const [clinics, setClinics] = useState<ClinicDoctors[] | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -39,7 +41,7 @@ export default function AdminOverview() {
         setClinics(c);
         setSelected((current) => current ?? c[0]?.clinic_id ?? null);
       })
-      .catch((caught) => !cancelled && setError(message(caught, "Не удалось загрузить обзор")));
+      .catch((caught) => !cancelled && setError(message(caught, tr("Не удалось загрузить обзор"))));
     return () => {
       cancelled = true;
     };
@@ -59,7 +61,7 @@ export default function AdminOverview() {
       setStats(await statistics());
       setAsking(null);
     } catch (caught) {
-      setError(message(caught, "Не удалось изменить доступ"));
+      setError(message(caught, t("Не удалось изменить доступ")));
     } finally {
       setBusy(null);
     }
@@ -71,17 +73,17 @@ export default function AdminOverview() {
   const activeCount = clinic?.doctors.filter((d) => d.active).length ?? 0;
 
   const tiles = [
-    { value: stats?.clinics_total, label: "клиник пользуются MedGuard", tone: styles.tileRed, icon: "▣" },
-    { value: stats && total("doctors"), label: "врачей в клиниках", tone: styles.tileBlue, icon: "◯" },
-    { value: stats && total("active_users"), label: "активных учётных записей", tone: styles.tileTeal, icon: "∿" },
-    { value: stats && total("signed_in_30_days"), label: "входили за 30 дней", tone: styles.tileAmber, icon: "→" },
+    { value: stats?.clinics_total, label: t("клиник пользуются MedGuard"), tone: styles.tileRed, icon: "▣" },
+    { value: stats && total("doctors"), label: t("врачей в клиниках"), tone: styles.tileBlue, icon: "◯" },
+    { value: stats && total("active_users"), label: t("активных учётных записей"), tone: styles.tileTeal, icon: "∿" },
+    { value: stats && total("signed_in_30_days"), label: t("входили за 30 дней"), tone: styles.tileAmber, icon: "→" },
   ];
 
   return (
     <div className={styles.page}>
       <div>
-        <span className={styles.kicker}>Роль: администратор</span>
-        <h1 className={styles.title}>Обзор использования</h1>
+        <span className={styles.kicker}>{t("Роль: администратор")}</span>
+        <h1 className={styles.title}>{t("Обзор использования")}</h1>
       </div>
 
       {error && (
@@ -90,7 +92,7 @@ export default function AdminOverview() {
         </p>
       )}
 
-      <div className={styles.tiles} aria-label="Счётчики">
+      <div className={styles.tiles} aria-label={t("Счётчики")}>
         {tiles.map((tile) => (
           <div key={tile.label} className={styles.tile}>
             <span className={`${styles.tileIcon} ${tile.tone}`} aria-hidden>
@@ -105,12 +107,12 @@ export default function AdminOverview() {
       </div>
 
       <div className={styles.split}>
-        <section className={styles.card} aria-label="Клиники">
+        <section className={styles.card} aria-label={t("Клиники")}>
           <div className={styles.cardHead}>
-            <h2 className={styles.cardTitle}>Клиники</h2>
-            <span className={styles.muted}>входили за 30 дней</span>
+            <h2 className={styles.cardTitle}>{t("Клиники")}</h2>
+            <span className={styles.muted}>{t("входили за 30 дней")}</span>
           </div>
-          {stats === null && !error && <p className={styles.muted}>Загружаем…</p>}
+          {stats === null && !error && <p className={styles.muted}>{t("Загружаем…")}</p>}
           <ul className={styles.clinicList}>
             {rows.map((c) => {
               const share = c.active_users ? Math.round((c.signed_in_30_days / c.active_users) * 100) : 0;
@@ -133,7 +135,7 @@ export default function AdminOverview() {
                     </span>
                     <span className={styles.clinicBar}>
                       <span className={styles.clinicCount}>
-                        {c.signed_in_30_days} из {c.active_users}
+                        {c.signed_in_30_days} {t("из")} {c.active_users}
                       </span>
                       <span className={styles.bar}>
                         <span className={styles.barFill} style={{ width: `${share}%` }} />
@@ -145,28 +147,28 @@ export default function AdminOverview() {
             })}
           </ul>
           <p className={styles.footnote}>
-            Показаны только счётчики. Данные пациентов, записи и назначения администратору недоступны.
+            {t("Показаны только счётчики. Данные пациентов, записи и назначения администратору недоступны.")}
           </p>
         </section>
 
-        <section className={styles.card} aria-label={clinic ? `Врачи: ${clinic.name}` : "Врачи"}>
+        <section className={styles.card} aria-label={clinic ? t("Врачи: {0}", clinic.name) : t("Врачи")}>
           <div className={styles.cardHead}>
-            <h2 className={styles.cardTitle}>{clinic ? `Врачи: ${clinic.name}` : "Врачи"}</h2>
+            <h2 className={styles.cardTitle}>{clinic ? t("Врачи: {0}", clinic.name) : t("Врачи")}</h2>
             {clinic && (
               <span className={styles.badge}>
-                {clinic.doctors.length} {doctorsWord(clinic.doctors.length)}, активны {activeCount}
+                {clinic.doctors.length} {doctorsWord(clinic.doctors.length)}{t(", активны")} {activeCount}
               </span>
             )}
           </div>
-          {clinic && clinic.doctors.length === 0 && <p className={styles.muted}>В этой клинике пока нет врачей.</p>}
+          {clinic && clinic.doctors.length === 0 && <p className={styles.muted}>{t("В этой клинике пока нет врачей.")}</p>}
           {clinic && clinic.doctors.length > 0 && (
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th aria-label="Инициалы" />
-                  <th>Врач</th>
-                  <th>Специальность</th>
-                  <th>Доступ</th>
+                  <th aria-label={t("Инициалы")} />
+                  <th>{t("Врач")}</th>
+                  <th>{t("Специальность")}</th>
+                  <th>{t("Доступ")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -182,17 +184,17 @@ export default function AdminOverview() {
                     <td>
                       {asking === d.doctor_id ? (
                         <span className={styles.confirm}>
-                          <span>Отключить вход?</span>
+                          <span>{t("Отключить вход?")}</span>
                           <button
                             type="button"
                             className={styles.dangerButton}
                             disabled={busy !== null}
                             onClick={() => toggle(d.doctor_id, false)}
                           >
-                            Отключить
+                            {t("Отключить")}
                           </button>
                           <button type="button" className={styles.ghostButton} onClick={() => setAsking(null)}>
-                            Нет
+                            {t("Нет")}
                           </button>
                         </span>
                       ) : (
@@ -200,7 +202,7 @@ export default function AdminOverview() {
                           type="button"
                           role="switch"
                           aria-checked={d.active}
-                          aria-label={`Доступ: ${d.name}`}
+                          aria-label={t("Доступ: {0}", d.name)}
                           className={`${styles.switch} ${d.active ? styles.switchOn : ""}`}
                           disabled={busy !== null}
                           onClick={() => (d.active ? setAsking(d.doctor_id) : toggle(d.doctor_id, true))}
@@ -215,8 +217,7 @@ export default function AdminOverview() {
             </table>
           )}
           <p className={styles.note}>
-            Отключённый врач не может войти, его открытые сессии заканчиваются, прошлые записи не меняются.
-            Администратор не видит пациентов этого врача.
+            {t("Отключённый врач не может войти, его открытые сессии заканчиваются, прошлые записи не меняются. Администратор не видит пациентов этого врача.")}
           </p>
         </section>
       </div>
@@ -225,10 +226,5 @@ export default function AdminOverview() {
 }
 
 function doctorsWord(n: number): string {
-  const tens = n % 100;
-  const ones = n % 10;
-  if (tens >= 11 && tens <= 14) return "врачей";
-  if (ones === 1) return "врач";
-  if (ones >= 2 && ones <= 4) return "врача";
-  return "врачей";
+  return plural(n, ["врач", "врача", "врачей"], ["doctor", "doctors"]);
 }

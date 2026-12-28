@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api";
 import { addEntry, myHistory, SOURCE_LABEL, withdrawEntry, type EntryKind } from "@/lib/patientData";
 import type { HistoryItem } from "@/lib/patients";
 import styles from "./Patient.module.css";
+import { tr, useT } from "@/lib/i18n";
 
 const GROUPS: { kind: EntryKind; title: string; add: string; placeholder: string; details: string }[] = [
   { kind: "past_illness", title: "Перенесённые болезни", add: "Болезнь", placeholder: "Например: бронхит", details: "Когда, например 2021" },
@@ -21,6 +22,7 @@ function year(iso: string) {
 // Prototype page 13: the patient's own history (FR-05). Every entry shows where it came
 // from and when it was recorded; the patient adds entries and withdraws own ones.
 export default function MyHistory() {
+  const t = useT();
   const [items, setItems] = useState<HistoryItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [kind, setKind] = useState<EntryKind>("past_illness");
@@ -32,7 +34,7 @@ export default function MyHistory() {
     let cancelled = false;
     myHistory()
       .then((rows) => !cancelled && setItems(rows))
-      .catch((caught) => !cancelled && setError(caught instanceof ApiError ? caught.message : "Не удалось загрузить историю"));
+      .catch((caught) => !cancelled && setError(caught instanceof ApiError ? caught.message : tr("Не удалось загрузить историю")));
     return () => {
       cancelled = true;
     };
@@ -52,7 +54,7 @@ export default function MyHistory() {
       setTitle("");
       setDetails("");
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "Не удалось добавить запись");
+      setError(caught instanceof ApiError ? caught.message : t("Не удалось добавить запись"));
     } finally {
       setBusy(false);
     }
@@ -64,44 +66,43 @@ export default function MyHistory() {
       const row = await withdrawEntry(item.id);
       setItems((all) => (all ?? []).map((e) => (e.id === row.id ? row : e)));
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "Не удалось убрать запись");
+      setError(caught instanceof ApiError ? caught.message : t("Не удалось убрать запись"));
     }
   }
 
   return (
     <div className={styles.page}>
       <div>
-        <span className={styles.step}>Профиль пациента</span>
-        <h1 className={styles.title}>Моя история</h1>
+        <span className={styles.step}>{t("Профиль пациента")}</span>
+        <h1 className={styles.title}>{t("Моя история")}</h1>
       </div>
 
       {items !== null && items.length === 0 && (
         <p className={styles.welcome}>
-          Профиль создан. Добавьте болезни, аллергии и лекарства, которые принимаете, — врач увидит их на приёме. Потом можно
-          записаться к врачу.
+          {t("Профиль создан. Добавьте болезни, аллергии и лекарства, которые принимаете, — врач увидит их на приёме. Потом можно записаться к врачу.")}
         </p>
       )}
 
       <div className={styles.historyLayout}>
         <div className={styles.historyMain}>
-          <form className={styles.addBar} onSubmit={add} aria-label="Добавить запись">
-            <div className={styles.kinds} role="group" aria-label="Что добавить">
+          <form className={styles.addBar} onSubmit={add} aria-label={t("Добавить запись")}>
+            <div className={styles.kinds} role="group" aria-label={t("Что добавить")}>
               {GROUPS.map((g) => (
                 <button key={g.kind} type="button" className={kind === g.kind ? styles.kindActive : styles.kind} aria-pressed={kind === g.kind} onClick={() => setKind(g.kind)}>
-                  {g.add}
+                  {t(g.add)}
                 </button>
               ))}
             </div>
             <label className={styles.grow}>
-              <span className="visually-hidden">Название</span>
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={group.placeholder} maxLength={300} />
+              <span className="visually-hidden">{t("Название")}</span>
+              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t(group.placeholder)} maxLength={300} />
             </label>
             <label>
-              <span className="visually-hidden">Подробности</span>
-              <input value={details} onChange={(e) => setDetails(e.target.value)} placeholder={group.details} maxLength={2000} />
+              <span className="visually-hidden">{t("Подробности")}</span>
+              <input value={details} onChange={(e) => setDetails(e.target.value)} placeholder={t(group.details)} maxLength={2000} />
             </label>
             <button type="submit" className={styles.primary} disabled={busy || !title.trim()}>
-              Добавить
+              {t("Добавить")}
             </button>
           </form>
 
@@ -110,7 +111,7 @@ export default function MyHistory() {
               {error}
             </p>
           )}
-          {items === null && !error && <p className={styles.muted}>Загружаем историю…</p>}
+          {items === null && !error && <p className={styles.muted}>{t("Загружаем историю…")}</p>}
 
           <div className={styles.groups}>
             {GROUPS.map((g) => {
@@ -119,11 +120,11 @@ export default function MyHistory() {
                 <section key={g.kind} className={styles.card} aria-labelledby={`group-${g.kind}`}>
                   <div className={styles.groupHead}>
                     <h2 id={`group-${g.kind}`} className={styles.cardTitle}>
-                      {g.title}
+                      {t(g.title)}
                     </h2>
                     <span className={styles.muted}>{rows.length}</span>
                   </div>
-                  {rows.length === 0 && <p className={styles.muted}>Пока нет записей.</p>}
+                  {rows.length === 0 && <p className={styles.muted}>{t("Пока нет записей.")}</p>}
                   <ul className={styles.entries}>
                     {rows.map((item) => (
                       <li key={item.id} className={styles.entry}>
@@ -131,12 +132,12 @@ export default function MyHistory() {
                           <strong>{item.title}</strong>
                           {item.code && <span className={styles.muted}> {item.code}</span>}
                           <span className={styles.entryMeta}>
-                            {item.details && `${item.details} · `}записано {year(item.recorded_at)}
+                            {item.details && `${item.details} · `}{t("записано")} {year(item.recorded_at)}
                           </span>
                         </span>
                         <span className={`${styles.label} ${styles[`l_${item.source}`]}`}>{SOURCE_LABEL[item.source]}</span>
                         {item.source === "patient_reported" && (
-                          <button type="button" className={styles.remove} onClick={() => withdraw(item)} aria-label={`Убрать: ${item.title}`}>
+                          <button type="button" className={styles.remove} onClick={() => withdraw(item)} aria-label={t("Убрать: {0}", item.title)}>
                             ×
                           </button>
                         )}
@@ -149,18 +150,18 @@ export default function MyHistory() {
           </div>
         </div>
 
-        <aside className={styles.card} aria-label="Что увидит врач">
-          <h2 className={styles.cardTitle}>Что увидит врач</h2>
-          <p className={styles.muted}>Перед приёмом врач открывает эти записи и сверяет их с вами. Он может подтвердить, исправить или убрать запись.</p>
+        <aside className={styles.card} aria-label={t("Что увидит врач")}>
+          <h2 className={styles.cardTitle}>{t("Что увидит врач")}</h2>
+          <p className={styles.muted}>{t("Перед приёмом врач открывает эти записи и сверяет их с вами. Он может подтвердить, исправить или убрать запись.")}</p>
           <p>
-            <span className={`${styles.label} ${styles.l_patient_reported}`}>со слов пациента</span>
-            <span className={styles.muted}> — запись сделали вы, её можно убрать</span>
+            <span className={`${styles.label} ${styles.l_patient_reported}`}>{t("со слов пациента")}</span>
+            <span className={styles.muted}> {t("— запись сделали вы, её можно убрать")}</span>
           </p>
           <p>
-            <span className={`${styles.label} ${styles.l_doctor_confirmed}`}>подтверждено врачом</span>
-            <span className={styles.muted}> — врач проверил на приёме</span>
+            <span className={`${styles.label} ${styles.l_doctor_confirmed}`}>{t("подтверждено врачом")}</span>
+            <span className={styles.muted}> {t("— врач проверил на приёме")}</span>
           </p>
-          <p className={styles.tip}>Не забудьте лекарства без рецепта, витамины и добавки. Из-за них чаще всего возникают конфликты назначений.</p>
+          <p className={styles.tip}>{t("Не забудьте лекарства без рецепта, витамины и добавки. Из-за них чаще всего возникают конфликты назначений.")}</p>
         </aside>
       </div>
     </div>

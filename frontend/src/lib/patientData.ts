@@ -8,6 +8,7 @@ import type { HistoryItem } from "./patients";
 import { readSession } from "./session";
 import type { ScheduleOut } from "./schedules";
 import { addDays } from "./schedules";
+import { labels, tr } from "@/lib/i18n";
 
 export type Sex = "f" | "m";
 
@@ -41,22 +42,23 @@ export type Appointment = {
 
 // --- Texts ----------------------------------------------------------------------
 
-export const SPECIALTY_LABEL: Record<string, string> = {
+export const SPECIALTY_LABEL: Record<string, string> = labels({
   Therapist: "Терапевт",
   Cardiologist: "Кардиолог",
   Endocrinologist: "Эндокринолог",
   Neurologist: "Невролог",
-};
+});
 
 export function specialtyText(value: string): string {
-  return SPECIALTY_LABEL[value] ?? value;
+  // The synthetic data stores the specialty in Russian, the API may send it in English.
+  return SPECIALTY_LABEL[value] ?? tr(value);
 }
 
-export const SOURCE_LABEL: Record<HistoryItem["source"], string> = {
+export const SOURCE_LABEL: Record<HistoryItem["source"], string> = labels({
   patient_reported: "со слов пациента",
   doctor_confirmed: "подтверждено врачом",
   visit_record: "из записи приёма",
-};
+});
 
 // --- Checks of the registration form, the same rules as the backend ---------------
 
@@ -70,14 +72,14 @@ export function normalisePhone(value: string): string | null {
 
 export function registerErrors(form: RegisterIn & { consent: boolean }, today: string): Partial<Record<keyof RegisterIn | "consent", string>> {
   const errors: Partial<Record<keyof RegisterIn | "consent", string>> = {};
-  if (form.full_name.trim().length < 2) errors.full_name = "Введите фамилию и имя";
-  if (!form.birth_date) errors.birth_date = "Укажите дату рождения";
-  else if (form.birth_date < "1900-01-01" || form.birth_date > today) errors.birth_date = "Проверьте дату рождения";
-  if (!normalisePhone(form.phone)) errors.phone = "Номер из 10–15 цифр, например +7 701 555 12 34";
-  if (!/^[A-Za-z0-9._@+-]{3,120}$/.test(form.login)) errors.login = "Латиница, цифры и . _ @ + -, от 3 знаков";
-  if (form.password.length < 8) errors.password = "Не короче 8 знаков";
-  if (form.password.length > 128) errors.password = "Не длиннее 128 знаков";
-  if (!form.consent) errors.consent = "Без согласия врач не увидит вашу историю";
+  if (form.full_name.trim().length < 2) errors.full_name = tr("Введите фамилию и имя");
+  if (!form.birth_date) errors.birth_date = tr("Укажите дату рождения");
+  else if (form.birth_date < "1900-01-01" || form.birth_date > today) errors.birth_date = tr("Проверьте дату рождения");
+  if (!normalisePhone(form.phone)) errors.phone = tr("Номер из 10–15 цифр, например +7 701 555 12 34");
+  if (!/^[A-Za-z0-9._@+-]{3,120}$/.test(form.login)) errors.login = tr("Латиница, цифры и . _ @ + -, от 3 знаков");
+  if (form.password.length < 8) errors.password = tr("Не короче 8 знаков");
+  if (form.password.length > 128) errors.password = tr("Не длиннее 128 знаков");
+  if (!form.consent) errors.consent = tr("Без согласия врач не увидит вашу историю");
   return errors;
 }
 
@@ -177,7 +179,7 @@ function seed() {
 
 function token(): string {
   const session = readSession();
-  if (!session) throw new ApiError(401, "Войдите снова");
+  if (!session) throw new ApiError(401, tr("Войдите снова"));
   return session.token;
 }
 
@@ -199,7 +201,7 @@ export async function myPatientId(): Promise<number> {
   if (session?.patientId) return session.patientId;
   if (USE_MOCKS) return 1;
   const me = await api.me(token());
-  if (!me.patient_id) throw new ApiError(409, "Сначала создайте профиль пациента");
+  if (!me.patient_id) throw new ApiError(409, tr("Сначала создайте профиль пациента"));
   return me.patient_id;
 }
 

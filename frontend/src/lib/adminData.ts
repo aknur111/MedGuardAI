@@ -6,6 +6,7 @@ import { API_URL, ApiError, request, USE_MOCKS } from "./api";
 import { MOCK_TODAY } from "./mock";
 import type { Role } from "./roles";
 import { clearSession, readSession, replaceToken } from "./session";
+import { labels, tr } from "@/lib/i18n";
 
 export type ClinicCounts = {
   clinic_id: number;
@@ -38,14 +39,14 @@ export const PAGE = 50;
 
 // --- Texts ----------------------------------------------------------------------
 
-export const ROLE_TEXT: Record<Role, string> = {
+export const ROLE_TEXT: Record<Role, string> = labels({
   doctor: "Врач",
   patient: "Пациент",
   administrator: "Администратор",
-};
+});
 
 // Every action that backend/app writes with audit.record. An unknown one is shown as is.
-export const ACTION_TEXT: Record<string, string> = {
+export const ACTION_TEXT: Record<string, string> = labels({
   sign_in: "Вход",
   sign_out: "Выход",
   register: "Регистрация",
@@ -80,9 +81,9 @@ export const ACTION_TEXT: Record<string, string> = {
   activate_account: "Доступ включён",
   deactivate_account: "Доступ отключён",
   export_journal: "Выгрузка журнала",
-};
+});
 
-export const OBJECT_TEXT: Record<string, string> = {
+export const OBJECT_TEXT: Record<string, string> = labels({
   alert: "Предупреждение",
   appointment: "Приём",
   doctor: "Расписание врача",
@@ -95,7 +96,7 @@ export const OBJECT_TEXT: Record<string, string> = {
   slot: "Слот",
   user: "Учётная запись",
   visit: "Приём",
-};
+});
 
 // The colour group of an action's pill, after prototype page 22.
 export type Tone = "red" | "teal" | "amber" | "blue" | "grey";
@@ -137,7 +138,7 @@ export function journalQuery(filters: Filters, extra: Record<string, number> = {
 
 export function filterError(filters: Filters): string | null {
   if (filters.date_from && filters.date_to && filters.date_from > filters.date_to) {
-    return "Дата «с» позже даты «по»";
+    return tr("Дата «с» позже даты «по»");
   }
   return null;
 }
@@ -296,7 +297,7 @@ function wait(ms: number) {
 
 function token(): string {
   const session = readSession();
-  if (!session) throw new ApiError(401, "Войдите снова");
+  if (!session) throw new ApiError(401, tr("Войдите снова"));
   return session.token;
 }
 
@@ -394,12 +395,12 @@ export async function exportCsv(kind: JournalKind, filters: Filters): Promise<{ 
       headers: { Authorization: `Bearer ${token()}` },
     });
   } catch {
-    throw new ApiError(0, "Сервер недоступен. Проверьте, что backend запущен.");
+    throw new ApiError(0, tr("Сервер недоступен. Проверьте, что backend запущен."));
   }
   const refreshed = response.headers.get("X-Session-Token");
   if (refreshed) replaceToken(refreshed);
   if (response.status === 401) clearSession();
-  if (!response.ok) throw new ApiError(response.status, "Не удалось выгрузить журнал");
+  if (!response.ok) throw new ApiError(response.status, tr("Не удалось выгрузить журнал"));
   return { name, text: await response.text() };
 }
 

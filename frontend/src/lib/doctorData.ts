@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import { api, USE_MOCKS } from "./api";
 import { MOCK_DAY, MOCK_NOW, MOCK_PATIENTS, MOCK_TODAY } from "./mock";
 import { filterPatients, type PatientListItem, type PatientStatus } from "./patients";
+import { currentLang, tr } from "@/lib/i18n";
 
 export type PatientRow = PatientListItem & { reason?: string };
 
@@ -73,9 +74,11 @@ function localParts(iso: string): { date: string; time: string } {
 
 const MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 
+const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 export function dateText(isoDate: string): string {
   const [y, m, d] = isoDate.split("-").map(Number);
-  return `${d} ${MONTHS[m - 1]} ${y}`;
+  return `${d} ${(currentLang() === "en" ? MONTHS_EN : MONTHS)[m - 1]} ${y}`;
 }
 
 export async function loadPatients(query: string, status: PatientStatus | "all"): Promise<{ total: number; items: PatientRow[] }> {
@@ -89,7 +92,7 @@ export async function loadPatients(query: string, status: PatientStatus | "all")
 export async function loadPreview(id: number): Promise<Preview> {
   if (USE_MOCKS) {
     const p = MOCK_PATIENTS.find((patient) => patient.id === id);
-    if (!p) throw new Error("Пациент не найден");
+    if (!p) throw new Error(tr("Пациент не найден"));
     return { ...p, birth_date: p.birth_date };
   }
   const [patient, history] = await Promise.all([api.patient(id), api.patientHistory(id)]);

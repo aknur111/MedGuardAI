@@ -16,6 +16,7 @@ import EntityCard from "./EntityCard";
 import EntityForm from "./EntityForm";
 import Stepper from "./Stepper";
 import styles from "./Visit.module.css";
+import { useT } from "@/lib/i18n";
 
 const LEGEND: ExtractedKind[] = ["condition", "medication", "allergy", "observation"];
 const EMPTY_DRAFT: Draft = { kind: "medication", title: "", details: "", code: "" };
@@ -48,6 +49,7 @@ export default function ConfirmStep({
   onReanalyse: () => void;
   onSubmit: () => void;
 }) {
+  const t = useT();
   const [adding, setAdding] = useState(false);
   const suggestions = extraction.suggestions;
   const decided = decisions.filter((decision) => decision.state !== "pending").length;
@@ -64,7 +66,7 @@ export default function ConfirmStep({
       <section className={styles.card} aria-labelledby="found-in-text">
         <Stepper step={2} />
         <h1 id="found-in-text" className={styles.title}>
-          Что мы нашли
+          {t("Что мы нашли")}
         </h1>
         <div className={styles.noteBox}>
           <p className={styles.noteText}>
@@ -82,12 +84,12 @@ export default function ConfirmStep({
 
         {extraction.negated.length > 0 && (
           <p className={styles.negated}>
-            <strong>Не используется:</strong> {extraction.negated.join("; ")} — отрицание в тексте.
+            <strong>{t("Не используется:")}</strong> {extraction.negated.join("; ")} {t("— отрицание в тексте.")}
           </p>
         )}
 
         <div>
-          <span className={styles.label}>Типы находок</span>
+          <span className={styles.label}>{t("Типы находок")}</span>
           <div className={styles.legend}>
             {LEGEND.map((kind) => (
               <span key={kind} className={styles.legendItem}>
@@ -100,7 +102,7 @@ export default function ConfirmStep({
 
         <div className={styles.footerLeft}>
           <button type="button" className={styles.secondary} onClick={onBack} disabled={busy !== null}>
-            Вернуться к записи
+            {t("Вернуться к записи")}
           </button>
         </div>
       </section>
@@ -109,7 +111,7 @@ export default function ConfirmStep({
         <section className={styles.listCard} aria-labelledby="found-count">
           <div className={styles.listHead}>
             <h2 id="found-count" className={styles.listTitle}>
-              Найдено: {suggestions.length}
+              {t("Найдено:")} {suggestions.length}
             </h2>
             {suggestions.length > 0 && (
               <button
@@ -118,18 +120,18 @@ export default function ConfirmStep({
                 disabled={busy !== null || stale}
                 onClick={() => decisions.forEach((d, i) => d.state === "pending" && onDecide(i, { state: "confirm" }))}
               >
-                Подтвердить все
+                {t("Подтвердить все")}
               </button>
             )}
           </div>
 
           {!extraction.available && (
             <p className={styles.warnBox} role="status" title={extraction.error ?? undefined}>
-              Модель разбора текста сейчас недоступна. Добавьте находки вручную — запись приёма уже сохранена.
+              {t("Модель разбора текста сейчас недоступна. Добавьте находки вручную — запись приёма уже сохранена.")}
             </p>
           )}
           {extraction.available && suggestions.length === 0 && (
-            <p className={styles.muted}>В тексте не нашлось диагнозов, препаратов, аллергий и данных осмотра.</p>
+            <p className={styles.muted}>{t("В тексте не нашлось диагнозов, препаратов, аллергий и данных осмотра.")}</p>
           )}
 
           <ul className={styles.entities}>
@@ -150,11 +152,11 @@ export default function ConfirmStep({
                       {draft.title}
                       {draft.details && <span className={styles.entityDetails}> {draft.details}</span>}
                     </span>
-                    <span className={styles.entitySub}>Добавлено врачом вручную</span>
+                    <span className={styles.entitySub}>{t("Добавлено врачом вручную")}</span>
                   </div>
                   <div className={styles.entityDone}>
                     <button type="button" className={styles.link} onClick={() => onManual(manual.filter((_, i) => i !== index))}>
-                      Удалить
+                      {t("Удалить")}
                     </button>
                   </div>
                 </div>
@@ -165,7 +167,7 @@ export default function ConfirmStep({
           {adding ? (
             <EntityForm
               initial={EMPTY_DRAFT}
-              submitLabel="Добавить"
+              submitLabel={t("Добавить")}
               onCancel={() => setAdding(false)}
               onSubmit={(draft) => {
                 onManual([...manual, draft]);
@@ -175,7 +177,7 @@ export default function ConfirmStep({
           ) : (
             <button type="button" className={styles.addButton} onClick={() => setAdding(true)} disabled={busy !== null || stale}>
               <PlusIcon size={16} />
-              Добавить вручную
+              {t("Добавить вручную")}
             </button>
           )}
         </section>
@@ -183,22 +185,20 @@ export default function ConfirmStep({
         <section className={styles.submitCard}>
           {stale ? (
             <>
-              <p className={styles.submitText}>Текст записи изменился после разбора. Разберите его заново.</p>
+              <p className={styles.submitText}>{t("Текст записи изменился после разбора. Разберите его заново.")}</p>
               <button type="button" className={styles.primary} onClick={onReanalyse} disabled={busy !== null}>
-                Разобрать заново
+                {t("Разобрать заново")}
               </button>
             </>
           ) : (
             <>
               <p className={styles.submitText}>
                 {nothing
-                  ? "Находок нет. Можно сохранить приём без записей в историю."
-                  : `Решено ${decided} из ${suggestions.length}. ${
-                      ready ? "Подтверждённое попадёт в историю и в проверку." : "Подтвердите, измените или уберите каждую находку."
-                    }`}
+                  ? t("Находок нет. Можно сохранить приём без записей в историю.")
+                  : t("Решено {0} из {1}. {2}", decided, suggestions.length, ready ? "Подтверждённое попадёт в историю и в проверку." : "Подтвердите, измените или уберите каждую находку.")}
               </p>
               <button type="button" className={styles.primary} onClick={onSubmit} disabled={!ready || busy !== null}>
-                {busy ?? "Подтвердить и проверить"}
+                {busy ?? t("Подтвердить и проверить")}
               </button>
             </>
           )}

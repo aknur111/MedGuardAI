@@ -5,6 +5,7 @@ import { useState } from "react";
 import { formatTime, mealOf, MEAL_LABEL, MEALS, presetTimes, type Meal } from "@/lib/scheduleRules";
 import { outcomeOf, regimenLine, type Checked } from "@/lib/prescriptions";
 import styles from "./Schedule.module.css";
+import { useT } from "@/lib/i18n";
 
 function capital(text: string) {
   return text ? text[0].toUpperCase() + text.slice(1) : text;
@@ -27,6 +28,7 @@ export default function ScheduleSetup({
   error: string | null;
   onCreate: (ids: number[], relations: Record<number, Meal>, start: string) => void;
 }) {
+  const t = useT();
   const usable = checks.filter((check) => outcomeOf(check) !== "cancelled");
   const [chosen, setChosen] = useState<number[]>(usable.map((check) => check.id));
   const [meals, setMeals] = useState<Record<number, Meal>>(
@@ -37,13 +39,12 @@ export default function ScheduleSetup({
   if (usable.length === 0) {
     return (
       <section className={styles.card}>
-        <h1 className={styles.title}>Расписание приёма</h1>
+        <h1 className={styles.title}>{t("Расписание приёма")}</h1>
         <p className={styles.muted}>
-          Нет проверенных назначений{patientName && ` для пациента ${patientName}`}. Сначала проверьте препараты на экране
-          «Рецепты».
+          {t("Нет проверенных назначений")}{patientName && t(" для пациента {0}", patientName)}{t(". Сначала проверьте препараты на экране «Рецепты».")}
         </p>
         <Link href="/doctor/prescriptions" className={styles.primary}>
-          К проверке назначений
+          {t("К проверке назначений")}
         </Link>
       </section>
     );
@@ -58,7 +59,7 @@ export default function ScheduleSetup({
     <section className={styles.card} aria-labelledby="setup-title">
       <div className={styles.head}>
         <h1 id="setup-title" className={styles.title}>
-          Составить расписание
+          {t("Составить расписание")}
         </h1>
         <span className={styles.subtitle}>{patientName}</span>
       </div>
@@ -79,11 +80,11 @@ export default function ScheduleSetup({
                 <span>
                   <strong>{capital(check.display)}</strong>
                   <span className={styles.muted}> · {regimenLine(check)}</span>
-                  {open && <span className={styles.warnBadge}>есть нерешённые предупреждения</span>}
+                  {open && <span className={styles.warnBadge}>{t("есть нерешённые предупреждения")}</span>}
                 </span>
               </label>
               <label className={styles.mealField}>
-                <span className="visually-hidden">Приём пищи для {check.display}</span>
+                <span className="visually-hidden">{t("Приём пищи для")} {check.display}</span>
                 <select
                   value={meals[check.id]}
                   onChange={(event) => setMeals({ ...meals, [check.id]: event.target.value as Meal })}
@@ -97,7 +98,7 @@ export default function ScheduleSetup({
                 </select>
               </label>
               <span className={times ? styles.preview : styles.previewBad}>
-                {times ? times.map(formatTime).join(" · ") : "так не получится"}
+                {times ? times.map(formatTime).join(" · ") : t("так не получится")}
               </span>
             </li>
           );
@@ -106,13 +107,13 @@ export default function ScheduleSetup({
 
       <div className={styles.setupFoot}>
         <label className={styles.dateField}>
-          <span>Первый день</span>
+          <span>{t("Первый день")}</span>
           <input type="date" value={start} min={today} onChange={(event) => setStart(event.target.value)} />
         </label>
         <p className={styles.muted}>
           {impossible.length > 0
-            ? "Для отмеченных «так не получится» выберите другой приём пищи или уберите препарат."
-            : "Время подберётся по правилам: число приёмов, интервал между ними и приём пищи. Потом его можно поменять."}
+            ? t("Для отмеченных «так не получится» выберите другой приём пищи или уберите препарат.")
+            : t("Время подберётся по правилам: число приёмов, интервал между ними и приём пищи. Потом его можно поменять.")}
         </p>
         <button
           type="button"
@@ -120,7 +121,7 @@ export default function ScheduleSetup({
           disabled={busy || chosen.length === 0 || impossible.length > 0 || !start || start < today}
           onClick={() => onCreate(chosen, Object.fromEntries(chosen.map((id) => [id, meals[id]])), start)}
         >
-          {busy ? "Составляем…" : "Составить"}
+          {busy ? t("Составляем…") : t("Составить")}
         </button>
       </div>
       {error && (

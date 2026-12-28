@@ -14,6 +14,7 @@ import { isRole, type Role } from "./roles";
 import type { ScheduleIn, ScheduleOut } from "./schedules";
 import { clearSession, readSession, replaceToken } from "./session";
 import type { EntitiesOut, EntityIn, ExtractionOut, VisitOut } from "./visits";
+import { tr } from "@/lib/i18n";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 export const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS !== "false";
@@ -48,7 +49,7 @@ export async function request<T>(path: string, { method = "GET", body, token }: 
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, "Сервер недоступен. Проверьте, что backend запущен.");
+    throw new ApiError(0, tr("Сервер недоступен. Проверьте, что backend запущен."));
   }
 
   const refreshed = response.headers.get(SESSION_HEADER);
@@ -77,7 +78,7 @@ export async function request<T>(path: string, { method = "GET", body, token }: 
 // The token of the signed-in user, for the calls of the screens.
 function token(): string {
   const session = readSession();
-  if (!session) throw new ApiError(401, "Войдите снова");
+  if (!session) throw new ApiError(401, tr("Войдите снова"));
   return session.token;
 }
 
@@ -92,7 +93,7 @@ export const api = {
       return { access_token: `mock-${mockRole}`, token_type: "bearer", role: mockRole };
     }
     const token = await request<TokenOut>("/auth/login", { method: "POST", body: { login, password } });
-    if (!isRole(token.role)) throw new ApiError(500, "Неизвестная роль в ответе сервера");
+    if (!isRole(token.role)) throw new ApiError(500, tr("Неизвестная роль в ответе сервера"));
     return token;
   },
 

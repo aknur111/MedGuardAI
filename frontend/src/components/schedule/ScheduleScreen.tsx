@@ -21,18 +21,19 @@ import {
 } from "@/lib/schedules";
 import ScheduleSetup from "./ScheduleSetup";
 import styles from "./Schedule.module.css";
+import { plural, tr, useT } from "@/lib/i18n";
 
 function message(error: unknown, fallback: string) {
   if (error instanceof ApiError) {
     if (/changed or cancelled/.test(error.message)) {
-      return "Одно из назначений уже изменено или отменено — уберите его из расписания.";
+      return tr("Одно из назначений уже изменено или отменено — уберите его из расписания.");
     }
     if (/Critical alerts need a decision/.test(error.message)) {
-      return "Сначала решите предупреждения «нельзя»: примите риск с комментарием или не назначайте препарат.";
+      return tr("Сначала решите предупреждения «нельзя»: примите риск с комментарием или не назначайте препарат.");
     }
-    if (/Only your own prescriptions/.test(error.message)) return "В расписание можно включить только свои назначения этому пациенту.";
-    if (/Only a draft/.test(error.message)) return "Утверждённое расписание уже не меняется — составьте новое.";
-    if (/Choose the meal relation/.test(error.message)) return "Выберите приём пищи для каждого препарата.";
+    if (/Only your own prescriptions/.test(error.message)) return tr("В расписание можно включить только свои назначения этому пациенту.");
+    if (/Only a draft/.test(error.message)) return tr("Утверждённое расписание уже не меняется — составьте новое.");
+    if (/Choose the meal relation/.test(error.message)) return tr("Выберите приём пищи для каждого препарата.");
     return error.message;
   }
   return fallback;
@@ -45,6 +46,7 @@ function capital(text: string) {
 // Prototype page 8: the intake schedule of the checked medicines (FR-33). The doctor
 // moves times within the rules and approves it; only then does the patient see it.
 export default function ScheduleScreen() {
+  const t = useT();
   const { checks, checkPatient, visit, schedule, setSchedule } = useDoctor();
   const patient = checkPatient ?? visit?.patient ?? null;
   const patientChecks = patient ? checks.filter((check) => check.patient_id === patient.id) : [];
@@ -59,7 +61,7 @@ export default function ScheduleScreen() {
     try {
       setSchedule(await api.createSchedule(patient.id, { prescription_ids: ids, relations, start_date: start }));
     } catch (caught) {
-      setError(message(caught, "Не удалось составить расписание"));
+      setError(message(caught, t("Не удалось составить расписание")));
     } finally {
       setBusy(false);
     }
@@ -70,10 +72,10 @@ export default function ScheduleScreen() {
   if (!patient) {
     return (
       <section className={styles.card}>
-        <h1 className={styles.title}>Расписание приёма</h1>
-        <p className={styles.muted}>Расписание составляется из проверенных назначений пациента.</p>
+        <h1 className={styles.title}>{t("Расписание приёма")}</h1>
+        <p className={styles.muted}>{t("Расписание составляется из проверенных назначений пациента.")}</p>
         <Link href="/doctor/prescriptions" className={styles.primary}>
-          К проверке назначений
+          {t("К проверке назначений")}
         </Link>
       </section>
     );
@@ -107,6 +109,7 @@ function ScheduleView({
   names: Record<number, string>;
   today: string;
 }) {
+  const t = useT();
   const { setSchedule } = useDoctor();
   const end = courseEnd(schedule);
   const inCourse = today >= schedule.start_date && today <= end;
@@ -127,7 +130,7 @@ function ScheduleView({
     try {
       setSchedule(await api.approveSchedule(schedule.id));
     } catch (caught) {
-      setError(message(caught, "Не удалось утвердить расписание"));
+      setError(message(caught, t("Не удалось утвердить расписание")));
       // A blocked approval stores the new alerts: show them.
       try {
         setSchedule(await api.schedule(schedule.id));
@@ -142,9 +145,9 @@ function ScheduleView({
   return (
     <div className={styles.screen}>
       <div className={styles.head}>
-        <h1 className={styles.title}>Расписание приёма</h1>
+        <h1 className={styles.title}>{t("Расписание приёма")}</h1>
         <span className={styles.subtitle}>
-          {patientName} · курс {courseText(schedule.start_date, end)}
+          {patientName} {t("· курс")} {courseText(schedule.start_date, end)}
         </span>
         <span className={`${styles.status} ${styles[`s_${schedule.status}`]}`}>{STATUS_LABEL[schedule.status]}</span>
       </div>
@@ -153,14 +156,14 @@ function ScheduleView({
         <section className={styles.card} aria-labelledby="day-title">
           <div className={styles.dayHead}>
             <h2 id="day-title" className={styles.cardTitle}>
-              {day === today ? "Сегодня" : capital(weekday(day))}, {dayMonth(day)}
+              {day === today ? t("Сегодня") : capital(weekday(day))}, {dayMonth(day)}
             </h2>
             <span className={styles.count}>
-              {intakes.length} {intakes.length === 1 ? "приём" : intakes.length < 5 && intakes.length > 0 ? "приёма" : "приёмов"}
+              {intakes.length} {plural(intakes.length, ["приём", "приёма", "приёмов"], ["intake", "intakes"])}
             </span>
           </div>
 
-          {intakes.length === 0 && <p className={styles.muted}>В этот день приёмов нет.</p>}
+          {intakes.length === 0 && <p className={styles.muted}>{t("В этот день приёмов нет.")}</p>}
           <ul className={styles.intakes}>
             {intakes.map((intake) => (
               <li key={`${intake.item.id}-${intake.time}`}>
@@ -174,13 +177,13 @@ function ScheduleView({
                   <span className={styles.time}>{intake.time}</span>
                   <span className={styles.intakeText}>
                     <strong>
-                      {nameOf(intake.item)} {intake.item.dose_mg} мг
+                      {nameOf(intake.item)} {intake.item.dose_mg} {t("мг")}
                     </strong>
                     <span className={styles.muted}>
-                      {MEAL_LABEL[intake.item.meal]} · день {intake.dayOfCourse} из {intake.courseDays}
+                      {MEAL_LABEL[intake.item.meal]} {t("· день")} {intake.dayOfCourse} {t("из")} {intake.courseDays}
                     </span>
                   </span>
-                  {draft && <span className={styles.editHint}>изменить</span>}
+                  {draft && <span className={styles.editHint}>{t("изменить")}</span>}
                 </button>
               </li>
             ))}
@@ -203,13 +206,13 @@ function ScheduleView({
         <section className={styles.card} aria-labelledby="week-title">
           <div className={styles.dayHead}>
             <h2 id="week-title" className={styles.cardTitle}>
-              Неделя
+              {t("Неделя")}
             </h2>
             <span className={styles.pager}>
-              <button type="button" onClick={() => setWeekStart(addDays(weekStart, -7))} disabled={weekStart <= schedule.start_date} aria-label="Раньше">
+              <button type="button" onClick={() => setWeekStart(addDays(weekStart, -7))} disabled={weekStart <= schedule.start_date} aria-label={t("Раньше")}>
                 ‹
               </button>
-              <button type="button" onClick={() => setWeekStart(addDays(weekStart, 7))} disabled={addDays(weekStart, 7) > end} aria-label="Позже">
+              <button type="button" onClick={() => setWeekStart(addDays(weekStart, 7))} disabled={addDays(weekStart, 7) > end} aria-label={t("Позже")}>
                 ›
               </button>
             </span>
@@ -224,7 +227,7 @@ function ScheduleView({
                     className={`${styles.weekDay} ${date === day ? styles.weekActive : ""} ${date === today ? styles.weekToday : ""}`}
                     onClick={() => setDay(date)}
                     aria-pressed={date === day}
-                    aria-label={`${weekday(date)}, ${dayMonth(date)}: ${count} приёмов`}
+                    aria-label={t("{0}, {1}: {2} приёмов", weekday(date), dayMonth(date), count)}
                   >
                     <span className={styles.weekName}>{weekday(date)}</span>
                     <span className={styles.weekNumber}>{Number(date.slice(8, 10))}</span>
@@ -241,36 +244,35 @@ function ScheduleView({
 
           <div className={styles.summary}>
             <strong>
-              {schedule.items.length} {schedule.items.length === 1 ? "препарат" : schedule.items.length < 5 ? "препарата" : "препаратов"},{" "}
-              {daysBetween(schedule.start_date, end) + 1} дн.
+              {schedule.items.length} {plural(schedule.items.length, ["препарат", "препарата", "препаратов"], ["medicine", "medicines"])},{" "}
+              {daysBetween(schedule.start_date, end) + 1} {t("дн.")}
             </strong>
             <span>
               {draft
-                ? "Пациент увидит расписание после утверждения."
+                ? t("Пациент увидит расписание после утверждения.")
                 : schedule.status === "approved"
-                  ? "Утверждено. Пациент видит это расписание и получит напоминания."
-                  : "Заменено более новым расписанием."}
+                  ? t("Утверждено. Пациент видит это расписание и получит напоминания.")
+                  : t("Заменено более новым расписанием.")}
             </span>
           </div>
 
           <div>
-            <span className={styles.label}>Режим дня</span>
+            <span className={styles.label}>{t("Режим дня")}</span>
             <div className={styles.chips}>
-              {["завтрак", "обед", "ужин"].map((meal, i) => (
+              {[t("завтрак"), t("обед"), t("ужин")].map((meal, i) => (
                 <span key={meal} className={styles.chip}>
                   {meal} {formatTime(MEAL_TIMES[i])}
                 </span>
               ))}
             </div>
             <p className={styles.muted}>
-              Время можно менять: правила сохранятся — число приёмов, минимальный интервал между ними (и через полночь) и
-              связь с едой.
+              {t("Время можно менять: правила сохранятся — число приёмов, минимальный интервал между ними (и через полночь) и связь с едой.")}
             </p>
           </div>
 
           {schedule.blocking_alerts.length > 0 && (
             <div className={styles.blocking} role="status">
-              <strong>Утвердить нельзя: есть предупреждения «нельзя» без принятого риска</strong>
+              <strong>{t("Утвердить нельзя: есть предупреждения «нельзя» без принятого риска")}</strong>
               <ul>
                 {schedule.blocking_alerts.map((alert) => (
                   <li key={alert.id}>
@@ -279,7 +281,7 @@ function ScheduleView({
                 ))}
               </ul>
               <Link href="/doctor/prescriptions" className={styles.link}>
-                Решить на экране проверки →
+                {t("Решить на экране проверки →")}
               </Link>
             </div>
           )}
@@ -293,19 +295,19 @@ function ScheduleView({
           <div className={styles.buttons}>
             {draft && (
               <button type="button" className={styles.dark} onClick={approve} disabled={busy || editing !== null}>
-                {busy ? "Проверяем…" : "Утвердить и отправить пациенту"}
+                {busy ? t("Проверяем…") : t("Утвердить и отправить пациенту")}
               </button>
             )}
             {schedule.status === "approved" && (
               <span className={styles.approved}>
-                <CheckIcon size={16} /> Отправлено пациенту
+                <CheckIcon size={16} /> {t("Отправлено пациенту")}
               </span>
             )}
             <button type="button" className={styles.outline} onClick={() => window.print()}>
-              Экспорт PDF
+              {t("Экспорт PDF")}
             </button>
             <button type="button" className={styles.ghost} onClick={() => setSchedule(null)}>
-              Новое расписание
+              {t("Новое расписание")}
             </button>
           </div>
         </section>
@@ -326,13 +328,14 @@ function TimesEditor({
   name: string;
   onDone: (schedule: ScheduleOut | null) => void;
 }) {
+  const t = useT();
   const [times, setTimes] = useState(item.times);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const minutes = times.map(parseTime);
   const ingredient = item.drug;
   const problems = minutes.some((m) => m === null)
-    ? ["Введите время в формате ЧЧ:ММ"]
+    ? [t("Введите время в формате ЧЧ:ММ")]
     : violations({ ingredient, timesPerDay: item.times.length, meal: item.meal }, minutes as number[]);
   const changed = [...times].sort().join() !== [...item.times].sort().join();
 
@@ -342,7 +345,7 @@ function TimesEditor({
     try {
       onDone(await api.editScheduleTimes(schedule.id, item.id, times));
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "Не удалось сохранить время");
+      setError(caught instanceof ApiError ? caught.message : t("Не удалось сохранить время"));
     } finally {
       setBusy(false);
     }
@@ -357,12 +360,12 @@ function TimesEditor({
       }}
     >
       <strong>
-        {name}: {MEAL_LABEL[item.meal]}, {item.times.length} раз в день
+        {name}: {MEAL_LABEL[item.meal]}, {item.times.length} {t("раз в день")}
       </strong>
       <div className={styles.timeInputs}>
         {times.map((value, index) => (
           <label key={index}>
-            <span className="visually-hidden">Приём {index + 1}</span>
+            <span className="visually-hidden">{t("Приём")} {index + 1}</span>
             <input type="time" step={300} value={value} onChange={(event) => setTimes(times.map((t, i) => (i === index ? event.target.value : t)))} />
           </label>
         ))}
@@ -374,15 +377,15 @@ function TimesEditor({
           ))}
         </ul>
       ) : (
-        <p className={styles.ok}>Правила соблюдены.</p>
+        <p className={styles.ok}>{t("Правила соблюдены.")}</p>
       )}
       {error && <p className={styles.error}>{error}</p>}
       <div className={styles.editorButtons}>
         <button type="button" className={styles.ghost} onClick={() => onDone(null)}>
-          Отмена
+          {t("Отмена")}
         </button>
         <button type="submit" className={styles.primary} disabled={busy || problems.length > 0 || !changed}>
-          {busy ? "Сохраняем…" : "Сохранить время"}
+          {busy ? t("Сохраняем…") : t("Сохранить время")}
         </button>
       </div>
     </form>

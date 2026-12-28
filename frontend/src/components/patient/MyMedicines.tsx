@@ -7,6 +7,7 @@ import { mySchedules } from "@/lib/patientData";
 import { MEAL_LABEL } from "@/lib/scheduleRules";
 import { addDays, courseEnd, courseText, dayMonth, intakesOn, weekday, type ScheduleOut } from "@/lib/schedules";
 import styles from "./Patient.module.css";
+import { tr, type Lang, useLang, useT } from "@/lib/i18n";
 
 // Russian names for the substances, as the patient knows them from the label.
 const RU: Record<string, string> = {
@@ -32,9 +33,17 @@ const RU: Record<string, string> = {
   clarithromycin: "Кларитромицин",
 };
 
+// The Russian name in the Russian interface, the generic name in the English one.
+function drugName(drug: string, lang: Lang): string {
+  if (lang === "en") return drug.charAt(0).toUpperCase() + drug.slice(1);
+  return RU[drug] ?? drug;
+}
+
 // Prototype page 16: the intake schedule the doctor approved (FR-35). A draft is never
 // shown; marking intakes as taken needs an API that does not exist yet.
 export default function MyMedicines() {
+  const t = useT();
+  const lang = useLang();
   const today = useToday();
   const [state, setState] = useState<ScheduleOut[] | "not_available" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +53,7 @@ export default function MyMedicines() {
     let cancelled = false;
     mySchedules()
       .then((result) => !cancelled && setState(result))
-      .catch((caught) => !cancelled && setError(caught instanceof ApiError ? caught.message : "Не удалось загрузить расписание"));
+      .catch((caught) => !cancelled && setError(caught instanceof ApiError ? caught.message : tr("Не удалось загрузить расписание")));
     return () => {
       cancelled = true;
     };
@@ -65,8 +74,8 @@ export default function MyMedicines() {
   return (
     <div className={styles.page}>
       <div>
-        <span className={styles.step}>Курс лечения</span>
-        <h1 className={styles.title}>Мои лекарства</h1>
+        <span className={styles.step}>{t("Курс лечения")}</span>
+        <h1 className={styles.title}>{t("Мои лекарства")}</h1>
       </div>
 
       {error && (
@@ -74,20 +83,19 @@ export default function MyMedicines() {
           {error}
         </p>
       )}
-      {state === null && !error && <p className={styles.muted}>Загружаем расписание…</p>}
+      {state === null && !error && <p className={styles.muted}>{t("Загружаем расписание…")}</p>}
       {state === "not_available" && (
         <section className={`${styles.card} ${styles.narrow}`}>
-          <h2 className={styles.cardTitle}>Расписание скоро появится здесь</h2>
+          <h2 className={styles.cardTitle}>{t("Расписание скоро появится здесь")}</h2>
           <p className={styles.muted}>
-            Утверждённое врачом расписание приёма будет показано на этом экране. Сервер пока не отдаёт его пациенту (задача
-            MED-53).
+            {t("Утверждённое врачом расписание приёма будет показано на этом экране. Сервер пока не отдаёт его пациенту (задача MED-53).")}
           </p>
         </section>
       )}
       {Array.isArray(state) && !merged && (
         <section className={`${styles.card} ${styles.narrow}`}>
-          <h2 className={styles.cardTitle}>Утверждённого расписания нет</h2>
-          <p className={styles.muted}>Расписание появится, когда врач его составит и утвердит после приёма.</p>
+          <h2 className={styles.cardTitle}>{t("Утверждённого расписания нет")}</h2>
+          <p className={styles.muted}>{t("Расписание появится, когда врач его составит и утвердит после приёма.")}</p>
         </section>
       )}
 
@@ -96,21 +104,21 @@ export default function MyMedicines() {
           <section className={styles.card} aria-labelledby="med-day">
             <div className={styles.groupHead}>
               <h2 id="med-day" className={styles.cardTitle}>
-                {shownDay === today ? "Сегодня" : weekday(shownDay)}, {dayMonth(shownDay)}
+                {shownDay === today ? t("Сегодня") : weekday(shownDay)}, {dayMonth(shownDay)}
               </h2>
-              <span className={styles.muted}>курс {courseText(merged.start_date, end)}</span>
+              <span className={styles.muted}>{t("курс")} {courseText(merged.start_date, end)}</span>
             </div>
-            {intakes.length === 0 && <p className={styles.muted}>В этот день лекарств нет.</p>}
+            {intakes.length === 0 && <p className={styles.muted}>{t("В этот день лекарств нет.")}</p>}
             <ul className={styles.entries}>
               {intakes.map((intake) => (
                 <li key={`${intake.item.id}-${intake.time}`} className={styles.intakeRow}>
                   <span className={styles.intakeTime}>{intake.time}</span>
                   <span>
                     <strong>
-                      {RU[intake.item.drug] ?? intake.item.drug} {intake.item.dose_mg} мг
+                      {drugName(intake.item.drug, lang)} {intake.item.dose_mg} {t("мг")}
                     </strong>
                     <span className={styles.entryMeta}>
-                      {MEAL_LABEL[intake.item.meal]} · день {intake.dayOfCourse} из {intake.courseDays}
+                      {MEAL_LABEL[intake.item.meal]} {t("· день")} {intake.dayOfCourse} {t("из")} {intake.courseDays}
                     </span>
                   </span>
                 </li>
@@ -120,7 +128,7 @@ export default function MyMedicines() {
 
           <aside className={styles.card} aria-labelledby="med-week">
             <h2 id="med-week" className={styles.cardTitle}>
-              Неделя
+              {t("Неделя")}
             </h2>
             <div className={styles.weekRow}>
               {week.map((date) => (
@@ -131,7 +139,7 @@ export default function MyMedicines() {
                 </button>
               ))}
             </div>
-            <p className={styles.note}>Расписание утвердил врач. Если что-то неясно, спросите врача на приёме — сами время приёма не меняйте.</p>
+            <p className={styles.note}>{t("Расписание утвердил врач. Если что-то неясно, спросите врача на приёме — сами время приёма не меняйте.")}</p>
           </aside>
         </div>
       )}

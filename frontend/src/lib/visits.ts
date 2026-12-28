@@ -2,6 +2,7 @@
 // Types follow backend/app/api/visits.py, extraction.py and history.py.
 
 import { normalise } from "./text";
+import { labels, tr } from "@/lib/i18n";
 
 export const NOTE_LIMIT = 5000;
 
@@ -76,19 +77,19 @@ export type { HistoryItem } from "./patients";
 
 // --- Labels -----------------------------------------------------------------
 
-export const KIND_LABEL: Record<ExtractedKind, string> = {
+export const KIND_LABEL: Record<ExtractedKind, string> = labels({
   condition: "диагноз",
   medication: "препарат",
   allergy: "аллергия",
   observation: "осмотр",
-};
+});
 
-export const ENTRY_KIND_OPTIONS: { value: EntryKind; label: string }[] = [
+export const ENTRY_KIND_OPTIONS: { value: EntryKind; label: string }[] = labels([
   { value: "condition", label: "Диагноз" },
   { value: "medication", label: "Препарат" },
   { value: "allergy", label: "Аллергия" },
   { value: "note", label: "Осмотр" },
-];
+]);
 
 const ENTRY_TO_EXTRACTED: Record<EntryKind, ExtractedKind> = {
   condition: "condition",
@@ -231,11 +232,11 @@ export function withField(draft: Draft, initial: Draft, key: keyof Draft, value:
 export const ICD_CODE = /^[A-Z][0-9]{2}(\.[0-9]{1,2})?$/;
 
 export function draftError(draft: Draft): string | null {
-  if (!draft.title.trim()) return "Введите название";
-  if (draft.title.trim().length > 300) return "Название длиннее 300 знаков";
-  if (draft.details.length > 2000) return "Подробности длиннее 2000 знаков";
+  if (!draft.title.trim()) return tr("Введите название");
+  if (draft.title.trim().length > 300) return tr("Название длиннее 300 знаков");
+  if (draft.details.length > 2000) return tr("Подробности длиннее 2000 знаков");
   const code = draft.code.trim().toUpperCase();
-  if (code && !ICD_CODE.test(code)) return "Код МКБ-10 в виде J03.9";
+  if (code && !ICD_CODE.test(code)) return tr("Код МКБ-10 в виде J03.9");
   return null;
 }
 

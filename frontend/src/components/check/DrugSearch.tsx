@@ -5,6 +5,7 @@ import { SearchIcon } from "@/components/icons";
 import { api, ApiError } from "@/lib/api";
 import { proposalError, type DrugOut, type ProposalDraft } from "@/lib/prescriptions";
 import styles from "./Check.module.css";
+import { tr, useT } from "@/lib/i18n";
 
 const INTAKE = ["", "до еды", "во время еды", "после еды", "натощак", "перед сном"];
 const EMPTY: ProposalDraft = { dose: "", times: "1", days: "5", intake: "" };
@@ -19,6 +20,7 @@ export default function DrugSearch({
   onCheck: (drug: DrugOut, draft: ProposalDraft) => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<DrugOut[]>([]);
   const [searched, setSearched] = useState(false);
@@ -40,7 +42,7 @@ export default function DrugSearch({
           setSearched(true);
           setError(null);
         })
-        .catch((caught) => !cancelled && setError(caught instanceof ApiError ? caught.message : "Поиск не ответил"));
+        .catch((caught) => !cancelled && setError(caught instanceof ApiError ? caught.message : tr("Поиск не ответил")));
     }, 180);
     return () => {
       cancelled = true;
@@ -60,15 +62,15 @@ export default function DrugSearch({
     setDraft({ ...draft, [key]: event.target.value });
 
   return (
-    <div className={styles.searchPanel} ref={panel} role="dialog" aria-modal="false" aria-label="Найти препарат">
+    <div className={styles.searchPanel} ref={panel} role="dialog" aria-modal="false" aria-label={t("Найти препарат")}>
       {!drug ? (
         <>
           <label className={styles.searchField}>
             <SearchIcon size={18} />
-            <span className="visually-hidden">Название препарата</span>
+            <span className="visually-hidden">{t("Название препарата")}</span>
             <input
               autoFocus
-              placeholder="Бренд или действующее вещество: Нурофен, амоксициллин…"
+              placeholder={t("Бренд или действующее вещество: Нурофен, амоксициллин…")}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -91,7 +93,7 @@ export default function DrugSearch({
               </li>
             ))}
             {searched && !error && results.length === 0 && (
-              <li className={styles.muted}>Не нашли. Такого препарата нет в справочнике MedGuard.</li>
+              <li className={styles.muted}>{t("Не нашли. Такого препарата нет в справочнике MedGuard.")}</li>
             )}
           </ul>
         </>
@@ -112,28 +114,28 @@ export default function DrugSearch({
               {drug.drug_class && ` · ${drug.drug_class}`}
             </span>
             <button type="button" className={styles.link} onClick={() => setDrug(null)}>
-              Другой препарат
+              {t("Другой препарат")}
             </button>
           </div>
           <div className={styles.proposalRow}>
             <label className={styles.field}>
-              <span>Доза, мг</span>
+              <span>{t("Доза, мг")}</span>
               <input className={styles.input} inputMode="decimal" value={draft.dose} onChange={set("dose")} autoFocus />
             </label>
             <label className={styles.field}>
-              <span>Раз в день</span>
+              <span>{t("Раз в день")}</span>
               <input className={styles.input} inputMode="numeric" value={draft.times} onChange={set("times")} />
             </label>
             <label className={styles.field}>
-              <span>Дней</span>
+              <span>{t("Дней")}</span>
               <input className={styles.input} inputMode="numeric" value={draft.days} onChange={set("days")} />
             </label>
             <label className={`${styles.field} ${styles.grow}`}>
-              <span>Условия приёма</span>
+              <span>{t("Условия приёма")}</span>
               <select className={styles.input} value={draft.intake} onChange={set("intake")}>
                 {INTAKE.map((value) => (
                   <option key={value} value={value}>
-                    {value || "не указаны"}
+                    {value ? t(value) : t("не указаны")}
                   </option>
                 ))}
               </select>
@@ -146,10 +148,10 @@ export default function DrugSearch({
           )}
           <div className={styles.proposalButtons}>
             <button type="button" className={styles.ghost} onClick={onClose}>
-              Отмена
+              {t("Отмена")}
             </button>
             <button type="submit" className={styles.primarySmall} disabled={busy}>
-              {busy ? "Проверяем…" : "Проверить"}
+              {busy ? t("Проверяем…") : t("Проверить")}
             </button>
           </div>
         </form>

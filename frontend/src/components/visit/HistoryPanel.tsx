@@ -5,6 +5,7 @@ import { AlertTriangleIcon, BookmarkIcon, HeartIcon, PillIcon } from "@/componen
 import { api, ApiError } from "@/lib/api";
 import type { HistoryItem } from "@/lib/visits";
 import styles from "./Visit.module.css";
+import { tr, useT } from "@/lib/i18n";
 
 const ORDER: HistoryItem["kind"][] = ["allergy", "condition", "medication", "past_illness", "note"];
 const LABEL: Record<HistoryItem["kind"], string> = {
@@ -24,6 +25,7 @@ function icon(kind: HistoryItem["kind"]) {
 
 // "Из истории пациента": the active entries the doctor should see while writing.
 export default function HistoryPanel({ patientId }: { patientId: number | null }) {
+  const t = useT();
   const [state, setState] = useState<{ id: number; items: HistoryItem[] } | { id: number; error: string } | null>(null);
 
   useEffect(() => {
@@ -35,7 +37,7 @@ export default function HistoryPanel({ patientId }: { patientId: number | null }
       .catch(
         (caught) =>
           !cancelled &&
-          setState({ id: patientId, error: caught instanceof ApiError ? caught.message : "Не удалось загрузить историю" }),
+          setState({ id: patientId, error: caught instanceof ApiError ? caught.message : tr("Не удалось загрузить историю") }),
       );
     return () => {
       cancelled = true;
@@ -51,14 +53,14 @@ export default function HistoryPanel({ patientId }: { patientId: number | null }
       : [];
 
   return (
-    <aside className={styles.history} aria-label="Из истории пациента">
+    <aside className={styles.history} aria-label={t("Из истории пациента")}>
       <div className={styles.historyHead}>
-        <h2 className={styles.historyTitle}>Из истории пациента</h2>
+        <h2 className={styles.historyTitle}>{t("Из истории пациента")}</h2>
       </div>
-      {patientId === null && <p className={styles.muted}>Выберите пациента.</p>}
-      {patientId !== null && !current && <p className={styles.muted}>Загружаем историю…</p>}
+      {patientId === null && <p className={styles.muted}>{t("Выберите пациента.")}</p>}
+      {patientId !== null && !current && <p className={styles.muted}>{t("Загружаем историю…")}</p>}
       {current && "error" in current && <p className={styles.errorText}>{current.error}</p>}
-      {current && "items" in current && items.length === 0 && <p className={styles.muted}>В истории пока нет записей.</p>}
+      {current && "items" in current && items.length === 0 && <p className={styles.muted}>{t("В истории пока нет записей.")}</p>}
       <ul className={styles.historyList}>
         {items.map((item) => (
           <li key={item.id} className={styles.historyItem}>
@@ -66,11 +68,11 @@ export default function HistoryPanel({ patientId }: { patientId: number | null }
               {icon(item.kind)}
             </span>
             <span>
-              <strong>{LABEL[item.kind]}</strong> {item.title}
+              <strong>{t(LABEL[item.kind])}</strong> {item.title}
               {item.details && `, ${item.details}`}
               {item.code && <span className={styles.code}> {item.code}</span>}
-              {item.source === "patient_reported" && <span className={styles.badge}>со слов пациента</span>}
-              {!item.mapped && <span className={styles.badgeWarn}>не распознан</span>}
+              {item.source === "patient_reported" && <span className={styles.badge}>{t("со слов пациента")}</span>}
+              {!item.mapped && <span className={styles.badgeWarn}>{t("не распознан")}</span>}
             </span>
           </li>
         ))}

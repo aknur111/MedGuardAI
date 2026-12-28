@@ -1,5 +1,7 @@
 // Small helpers for Russian text on the screens.
 
+import { plural } from "./i18n";
+
 export function initials(name: string): string {
   const parts = name.split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "")).toUpperCase();
@@ -7,12 +9,7 @@ export function initials(name: string): string {
 
 // "1 год", "3 года", "5 лет", "11 лет", "21 год".
 export function yearsWord(n: number): string {
-  const last = n % 10;
-  const lastTwo = n % 100;
-  if (lastTwo >= 11 && lastTwo <= 14) return "лет";
-  if (last === 1) return "год";
-  if (last >= 2 && last <= 4) return "года";
-  return "лет";
+  return plural(n, ["год", "года", "лет"], ["year", "years"]);
 }
 
 export function ageOn(birthDate: string, today: string): number {
@@ -39,10 +36,5 @@ export function normalise(text: string): string {
 
 // "через 12 минут", "через 1 час 5 минут".
 export function minutesWord(n: number): string {
-  const last = n % 10;
-  const lastTwo = n % 100;
-  if (lastTwo >= 11 && lastTwo <= 14) return "минут";
-  if (last === 1) return "минуту";
-  if (last >= 2 && last <= 4) return "минуты";
-  return "минут";
+  return plural(n, ["минуту", "минуты", "минут"], ["minute", "minutes"]);
 }

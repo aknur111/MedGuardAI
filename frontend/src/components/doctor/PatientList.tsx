@@ -11,14 +11,16 @@ import { STATUS_FILTERS, timeOf, type PatientStatus } from "@/lib/patients";
 import { ageText, shortName } from "@/lib/text";
 import { useDoctor } from "./DoctorContext";
 import styles from "./PatientList.module.css";
+import { useT, tr } from "@/lib/i18n";
 
 function message(error: unknown) {
-  return error instanceof ApiError ? error.message : "Не удалось загрузить пациентов";
+  return error instanceof ApiError ? error.message : tr("Не удалось загрузить пациентов");
 }
 
 // FR-13: the doctor's patients with search by name (in the header) and a status filter.
 // In API mode the list, the search and the filter come from GET /patients.
 export default function PatientList() {
+  const t = useT();
   const { query, setQuery, selectedId, setSelectedId } = useDoctor();
   const [status, setStatus] = useState<PatientStatus | "all">("all");
   const [list, setList] = useState<{ key: string; total: number; items: PatientRow[] } | null>(null);
@@ -70,11 +72,11 @@ export default function PatientList() {
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.title}>Пациенты</h1>
+      <h1 className={styles.title}>{t("Пациенты")}</h1>
 
       <div className={styles.columns}>
-        <section className={styles.listCard} aria-label="Список пациентов" aria-busy={!list || list.key !== key}>
-          <div className={styles.filters} role="group" aria-label="Статус">
+        <section className={styles.listCard} aria-label={t("Список пациентов")} aria-busy={!list || list.key !== key}>
+          <div className={styles.filters} role="group" aria-label={t("Статус")}>
             {STATUS_FILTERS.map((filter) => (
               <button
                 key={filter.value}
@@ -87,15 +89,15 @@ export default function PatientList() {
               </button>
             ))}
             <span className={styles.count} aria-live="polite">
-              {list ? `найдено ${list.total}` : "загружаем…"}
+              {list ? t("найдено {0}", list.total) : t("загружаем…")}
             </span>
           </div>
 
           <div className={styles.head} aria-hidden="true">
             <span />
-            <span>Пациент</span>
-            <span>Запись</span>
-            <span className={styles.center}>Статус</span>
+            <span>{t("Пациент")}</span>
+            <span>{t("Запись")}</span>
+            <span className={styles.center}>{t("Статус")}</span>
           </div>
 
           {error && <p className={styles.errorText}>{error}</p>}
@@ -130,7 +132,7 @@ export default function PatientList() {
             list &&
             !error && (
               <div className={styles.empty}>
-                <p>Никого не нашли{query.trim() && ` по запросу «${query.trim()}»`}.</p>
+                <p>{t("Никого не нашли")}{query.trim() && t(" по запросу «{0}»", query.trim())}.</p>
                 <button
                   type="button"
                   className={styles.reset}
@@ -139,20 +141,20 @@ export default function PatientList() {
                     setStatus("all");
                   }}
                 >
-                  Сбросить поиск и фильтр
+                  {t("Сбросить поиск и фильтр")}
                 </button>
               </div>
             )
           )}
         </section>
 
-        <aside className={styles.preview} aria-label="Карточка пациента">
+        <aside className={styles.preview} aria-label={t("Карточка пациента")}>
           {shown?.data ? (
             <PreviewCard patient={shown.data} status={patients.find((p) => p.id === shown.id)?.status ?? null} today={today} />
           ) : shown?.error ? (
             <p className={styles.errorText}>{shown.error}</p>
           ) : (
-            <p className={styles.previewEmpty}>{previewId === null ? "Выберите пациента." : "Загружаем карточку…"}</p>
+            <p className={styles.previewEmpty}>{previewId === null ? t("Выберите пациента.") : t("Загружаем карточку…")}</p>
           )}
         </aside>
       </div>
@@ -161,6 +163,7 @@ export default function PatientList() {
 }
 
 function PreviewCard({ patient, status, today }: { patient: Preview; status: PatientStatus | null; today: string | null }) {
+  const t = useT();
   const { setSelectedId } = useDoctor();
   const meta = [patient.birth_date && today && ageText(patient.birth_date, today), patient.reason].filter(Boolean).join(" · ");
   return (
@@ -179,21 +182,21 @@ function PreviewCard({ patient, status, today }: { patient: Preview; status: Pat
       )}
 
       <dl className={styles.sections}>
-        <Section label="Аллергии" items={patient.allergies} empty="не отмечены" danger />
-        <Section label="Хронические" items={patient.chronic} empty="нет" />
-        <Section label="Принимает" items={patient.medicines} empty="ничего" />
-        <Section label="Последний визит" items={patient.lastVisit ? [patient.lastVisit] : []} empty="первый визит" />
+        <Section label={t("Аллергии")} items={patient.allergies} empty={t("не отмечены")} danger />
+        <Section label={t("Хронические")} items={patient.chronic} empty={t("нет")} />
+        <Section label={t("Принимает")} items={patient.medicines} empty={t("ничего")} />
+        <Section label={t("Последний визит")} items={patient.lastVisit ? [patient.lastVisit] : []} empty={t("первый визит")} />
       </dl>
 
       {patient.note && <p className={styles.note}>{patient.note}</p>}
 
       <div className={styles.actions}>
-        <button type="button" className={styles.dark} disabled title="Карта пациента появится в следующих задачах">
+        <button type="button" className={styles.dark} disabled title={t("Карта пациента появится в следующих задачах")}>
           <BookmarkIcon size={18} />
-          Открыть карту
+          {t("Открыть карту")}
         </button>
         <Link href="/doctor/visit" className={styles.primary} onClick={() => setSelectedId(patient.id)}>
-          Начать приём
+          {t("Начать приём")}
           <ArrowRightIcon size={18} />
         </Link>
       </div>

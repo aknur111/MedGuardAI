@@ -11,6 +11,7 @@ function born(birthDate: string) {
   return `${d}.${m}.${y}`;
 }
 import styles from "./Visit.module.css";
+import { tr, useT } from "@/lib/i18n";
 
 // The patient of the visit: preselected from the home or patient list, or found here.
 export default function PatientPicker({
@@ -24,6 +25,7 @@ export default function PatientPicker({
   onChange: (patient: PatientListItem) => void;
   locked: boolean;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PatientListItem[]>([]);
@@ -64,7 +66,7 @@ export default function PatientPicker({
           setResults(items.slice(0, 8));
           setError(null);
         })
-        .catch((caught) => !cancelled && setError(caught instanceof ApiError ? caught.message : "Не удалось загрузить пациентов"));
+        .catch((caught) => !cancelled && setError(caught instanceof ApiError ? caught.message : tr("Не удалось загрузить пациентов")));
     }, 200);
     return () => {
       cancelled = true;
@@ -81,19 +83,19 @@ export default function PatientPicker({
           <span className={styles.pickerBorn}>{born(patient.birth_date)}</span>
           {!locked && (
             <button type="button" className={styles.link} onClick={() => setOpen(true)}>
-              Сменить
+              {t("Сменить")}
             </button>
           )}
         </div>
       ) : (
         <div className={styles.pickerSearch}>
           <label className={styles.label} htmlFor="visit-patient">
-            Пациент
+            {t("Пациент")}
           </label>
           <input
             id="visit-patient"
             className={styles.input}
-            placeholder="Начните вводить имя"
+            placeholder={t("Начните вводить имя")}
             value={query}
             autoComplete="off"
             onChange={(event) => setQuery(event.target.value)}
@@ -117,11 +119,11 @@ export default function PatientPicker({
                 </button>
               </li>
             ))}
-            {!error && results.length === 0 && <li className={styles.muted}>Никого не нашли</li>}
+            {!error && results.length === 0 && <li className={styles.muted}>{t("Никого не нашли")}</li>}
           </ul>
           {patient && (
             <button type="button" className={styles.link} onClick={() => setOpen(false)}>
-              Отмена
+              {t("Отмена")}
             </button>
           )}
         </div>

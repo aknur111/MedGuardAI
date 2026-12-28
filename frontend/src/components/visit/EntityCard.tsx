@@ -4,14 +4,15 @@ import { useState } from "react";
 import { detailsOf, draftOf, extractedKindOf, KIND_LABEL, type Decision, type Draft, type Suggestion } from "@/lib/visits";
 import EntityForm from "./EntityForm";
 import styles from "./Visit.module.css";
+import { useT, tr } from "@/lib/i18n";
 
 function subline(suggestion: Suggestion): string {
   const parts: string[] = [];
-  if (suggestion.code) parts.push(`МКБ-10: ${suggestion.code}${suggestion.code_name ? ` · ${suggestion.code_name}` : ""}`);
+  if (suggestion.code) parts.push(tr("МКБ-10: {0}{1}", suggestion.code, suggestion.code_name ? ` · ${suggestion.code_name}` : ""));
   if (suggestion.entry_kind === "medication" || suggestion.entry_kind === "allergy") {
-    if (suggestion.mapped) parts.push("сопоставлено с действующим веществом");
+    if (suggestion.mapped) parts.push(tr("сопоставлено с действующим веществом"));
   }
-  if (suggestion.entry_kind === "note") parts.push("данные осмотра, попадут в запись приёма");
+  if (suggestion.entry_kind === "note") parts.push(tr("данные осмотра, попадут в запись приёма"));
   return parts.join(". ");
 }
 
@@ -25,6 +26,7 @@ export default function EntityCard({
   decision: Decision;
   onDecide: (decision: Decision) => void;
 }) {
+  const t = useT();
   const [editing, setEditing] = useState(false);
   const shown: Draft = decision.state === "edit" ? decision.draft : draftOf(suggestion);
   const kind = extractedKindOf(shown.kind);
@@ -41,35 +43,35 @@ export default function EntityCard({
             {details && <span className={styles.entityDetails}> {details}</span>}
           </span>
           {decision.state === "edit" ? (
-            <span className={styles.entitySub}>Изменено врачом{shown.code && ` · МКБ-10: ${shown.code.toUpperCase()}`}</span>
+            <span className={styles.entitySub}>{t("Изменено врачом")}{shown.code && t(" · МКБ-10: {0}", shown.code.toUpperCase())}</span>
           ) : (
             subline(suggestion) && <span className={styles.entitySub}>{subline(suggestion)}</span>
           )}
           {unmapped && decision.state !== "reject" && (
-            <span className={styles.badgeWarn}>не распознан — проверьте название</span>
+            <span className={styles.badgeWarn}>{t("не распознан — проверьте название")}</span>
           )}
         </div>
 
         {decision.state === "pending" && !editing && (
           <div className={styles.entityButtons}>
             <button type="button" className={styles.yes} onClick={() => onDecide({ state: "confirm" })}>
-              Верно
+              {t("Верно")}
             </button>
             <button type="button" className={styles.ghost} onClick={() => setEditing(true)}>
-              Изменить
+              {t("Изменить")}
             </button>
             <button type="button" className={styles.ghost} onClick={() => onDecide({ state: "reject" })}>
-              Убрать
+              {t("Убрать")}
             </button>
           </div>
         )}
         {decision.state !== "pending" && !editing && (
           <div className={styles.entityDone}>
             <span className={styles[`done_${decision.state}`]}>
-              {decision.state === "confirm" ? "✓ верно" : decision.state === "edit" ? "✓ изменено" : "убрано"}
+              {decision.state === "confirm" ? t("✓ верно") : decision.state === "edit" ? t("✓ изменено") : t("убрано")}
             </span>
             <button type="button" className={styles.link} onClick={() => onDecide({ state: "pending" })}>
-              Отменить
+              {t("Отменить")}
             </button>
           </div>
         )}
@@ -78,7 +80,7 @@ export default function EntityCard({
       {editing && (
         <EntityForm
           initial={shown}
-          submitLabel="Сохранить"
+          submitLabel={t("Сохранить")}
           warnRename={suggestion.entry_kind === "medication" ? suggestion.text : undefined}
           onCancel={() => setEditing(false)}
           onSubmit={(draft) => {

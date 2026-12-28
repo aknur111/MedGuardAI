@@ -2,21 +2,22 @@
 // (docs/patient-list.md), so that the fake data can later be replaced by the API.
 
 import { normalise } from "./text";
+import { labels } from "./i18n";
 
 export type PatientStatus = "risk" | "to_check" | "normal";
 
-export const STATUS_LABEL: Record<PatientStatus, string> = {
+export const STATUS_LABEL: Record<PatientStatus, string> = labels({
   risk: "риск",
   to_check: "проверить",
   normal: "норма",
-};
+});
 
-export const STATUS_FILTERS: { value: PatientStatus | "all"; label: string }[] = [
+export const STATUS_FILTERS: { value: PatientStatus | "all"; label: string }[] = labels([
   { value: "all", label: "Все" },
   { value: "risk", label: "Риск" },
   { value: "to_check", label: "Проверить" },
   { value: "normal", label: "Норма" },
-];
+]);
 
 // One item of GET /patients.
 export type PatientListItem = {
