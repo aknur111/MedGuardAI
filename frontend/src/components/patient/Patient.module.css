@@ -163,6 +163,12 @@
   font-size: 14px;
 }
 
+.registerTopRight {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
 .registerTop a {
   color: var(--color-primary);
   font-weight: 700;
@@ -411,7 +417,7 @@
 
 .l_patient_reported {
   background: var(--color-info-soft);
-  color: var(--color-info);
+  color: var(--color-info-text);
 }
 
 .l_doctor_confirmed,

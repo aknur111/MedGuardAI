@@ -5,7 +5,7 @@
   --color-primary-soft: #f5e8ec;
   --color-ink: #1b2235;
   --color-text: #2b3245;
-  --color-muted: #6b7385;
+  --color-muted: #5a6274;
   --color-bg: #ecf1f7;
   --color-hero: #d9e6f9;
   --color-hero-grid: #c9d9f2;
@@ -23,6 +23,8 @@
   --color-danger: #d23f45;
   --color-danger-soft: #fbe7e8;
   --color-info: #3f78d6;
+  /* Blue text on light backgrounds: 4.5:1 or more (WCAG AA). */
+  --color-info-text: #2c5fb5;
   --color-info-soft: #e5eefc;
 
   --radius-sm: 8px;

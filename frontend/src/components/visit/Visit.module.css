@@ -144,7 +144,7 @@
 }
 
 .counter {
-  color: #9aa2b2;
+  color: #6b7385;
   white-space: nowrap;
 }
 
@@ -309,7 +309,7 @@
 
 .badge {
   background: var(--color-info-soft);
-  color: var(--color-info);
+  color: var(--color-info-text);
 }
 
 .badgeWarn {
@@ -490,7 +490,7 @@
 
 .h_medication {
   background: var(--color-info-soft);
-  color: var(--color-info);
+  color: var(--color-info-text);
 }
 
 .h_note {

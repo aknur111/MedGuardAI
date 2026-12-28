@@ -126,7 +126,7 @@
 
 .fact_info {
   background: var(--color-info-soft);
-  color: var(--color-info);
+  color: var(--color-info-text);
 }
 
 .factLabel {
@@ -386,7 +386,7 @@
 
 .past .slotTime,
 .past .slotName {
-  color: #9aa2b2;
+  color: #6b7385;
 }
 
 .current .slotDot {

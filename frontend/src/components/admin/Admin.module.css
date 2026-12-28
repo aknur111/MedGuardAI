@@ -104,7 +104,7 @@
 
 .tileBlue {
   background: var(--color-info-soft);
-  color: var(--color-info);
+  color: var(--color-info-text);
 }
 
 .tileTeal {

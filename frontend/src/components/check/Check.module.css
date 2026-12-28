@@ -66,7 +66,7 @@
 
 .n_caution {
   background: var(--color-caution-soft);
-  color: #a86d00;
+  color: #8a5a00;
 }
 
 .n_no {
@@ -665,7 +665,7 @@ textarea.input {
 }
 
 .infoKind {
-  color: #3f78d6;
+  color: #2c5fb5;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.06em;
@@ -737,7 +737,7 @@ textarea.input {
 .secondaryDisabled {
   border: 0;
   background: #e6eaf0;
-  color: #9aa2b2;
+  color: #6b7385;
 }
 
 .outline,
@@ -844,6 +844,6 @@ textarea.input {
 
 .primaryLarge:disabled {
   background: #e6eaf0;
-  color: #9aa2b2;
+  color: #6b7385;
   cursor: not-allowed;
 }
