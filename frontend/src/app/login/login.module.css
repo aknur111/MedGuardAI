@@ -72,7 +72,13 @@
 /* Card */
 .cardWrap {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.lang {
+  align-self: flex-end;
 }
 
 .card {

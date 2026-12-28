@@ -9,8 +9,10 @@ import { ROLE_CONFIG, type Role } from "@/lib/roles";
 import { clearSession, UNKNOWN, useSession } from "@/lib/session";
 import { initials } from "@/lib/text";
 import { LogOutIcon } from "./icons";
+import LangSwitch from "@/components/LangSwitch";
 import Logo from "./Logo";
 import styles from "./RoleShell.module.css";
+import { useT } from "@/lib/i18n";
 
 // The layout of one role: the header with its navigation, and the page below.
 // Only a user of this role sees the page; anyone else is sent to the sign-in or
@@ -25,6 +27,7 @@ export default function RoleShell({
   search?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const t = useT();
   const router = useRouter();
   const pathname = usePathname();
   const state = useSession();
@@ -52,11 +55,11 @@ export default function RoleShell({
   return (
     <div className={styles.shell}>
       <header className={styles.header}>
-        <Link href={config.home} aria-label="MedGuard, на главную">
+        <Link href={config.home} aria-label={t("MedGuard, на главную")}>
           <Logo />
         </Link>
 
-        <nav className={styles.nav} aria-label="Разделы">
+        <nav className={styles.nav} aria-label={t("Разделы")}>
           {config.nav.map((item) => {
             const active = pathname === item.href;
             return (
@@ -74,14 +77,15 @@ export default function RoleShell({
 
         <div className={styles.right}>
           {search}
+          <LangSwitch />
           {allowed && session && (
             <div className={styles.user}>
               <span className={styles.avatar}>{initials(session.displayName)}</span>
               <span className={styles.userText}>
-                <span className={styles.userName}>{session.displayName}</span>
-                <span className={styles.userRole}>{subtitle}</span>
+                <span className={styles.userName}>{t(session.displayName)}</span>
+                <span className={styles.userRole}>{t(subtitle)}</span>
               </span>
-              <button type="button" className={styles.logout} onClick={signOut} aria-label="Выйти">
+              <button type="button" className={styles.logout} onClick={signOut} aria-label={t("Выйти")}>
                 <LogOutIcon size={18} />
               </button>
             </div>
