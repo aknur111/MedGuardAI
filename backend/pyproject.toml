@@ -1,6 +1,9 @@
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+# NFR-17: every run, in CI too, ends with the coverage of the safety engine and of the
+# schedule generator. The limit of 70 % is set in tests/conftest.py.
+addopts = "--cov=app.engine --cov=app.scheduling --cov-branch --cov-report=term-missing"
 
 [tool.ruff]
 line-length = 100
