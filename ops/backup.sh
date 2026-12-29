@@ -82,6 +82,14 @@ once() (
 
 # "$0" once is a separate process: inside `once || ...` bash would ignore `set -e`.
 nightly() {
+  # On the first start the API is still creating the tables. Alembic does it in one
+  # transaction, so its version table appears together with all the others.
+  until psql -X -qAt -c "select 1 from alembic_version" >/dev/null 2>&1; do
+    [ -n "${waiting:-}" ] || say "waiting for the API to create the tables"
+    waiting=yes
+    sleep 5 &
+    wait "$!"
+  done
   if [ -z "$(find "$dir" -maxdepth 1 -name "${source_db}_*.dump" -mmin -1440 2>/dev/null)" ]; then
     bash "$0" once || say "FAILED: no backup was made"
   fi
