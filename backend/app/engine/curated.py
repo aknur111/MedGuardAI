@@ -10,7 +10,7 @@ from datetime import date
 
 from .types import DoseLimit, Kind, Level, Rule, Source
 
-SOURCE = Source("MedGuard curated starter set", "0.1", date(2026, 12, 2))
+SOURCE = Source("MedGuard curated starter set", "0.2", date(2026, 12, 6))
 
 C, R, INFO = Level.CRITICAL, Level.REVIEW, Level.INFORMATIONAL
 
@@ -322,9 +322,9 @@ _CONTRAINDICATIONS: list[tuple[str, bool, str, Level, str, str]] = [
         "nsaid",
         True,
         "N18",
-        C,
+        R,
         "An NSAID reduces kidney blood flow and can speed up kidney failure.",
-        "Do not prescribe an NSAID in chronic kidney disease.",
+        "Avoid if possible; otherwise the shortest course and check kidney function.",
     ),
     (
         "nsaid",
@@ -378,9 +378,9 @@ _CONTRAINDICATIONS: list[tuple[str, bool, str, Level, str, str]] = [
         "metformin",
         False,
         "N18",
-        C,
-        "Metformin builds up when the kidneys fail and can cause lactic acidosis.",
-        "Do not prescribe in severe kidney failure; check the filtration rate.",
+        R,
+        "Metformin is cleared by the kidneys; with reduced function it can build up and cause lactic acidosis.",
+        "Check the filtration rate; reduce the dose when eGFR is 30 to 45.",
     ),
     (
         "metformin",
@@ -526,6 +526,40 @@ _CONTRAINDICATIONS: list[tuple[str, bool, str, Level, str, str]] = [
         "Amoxicillin often causes a rash in infectious mononucleosis.",
         "Choose another antibiotic if mononucleosis is likely.",
     ),
+    # Advanced kidney disease (eGFR below 30): the narrower codes override the N18 rules
+    # above, which stay at "review" for the earlier stages (review of #22).
+    (
+        "metformin",
+        False,
+        "N18.4",
+        C,
+        "Metformin is contraindicated when eGFR is below 30: it builds up and can cause lactic acidosis.",
+        "Do not prescribe; choose another glucose-lowering medicine.",
+    ),
+    (
+        "metformin",
+        False,
+        "N18.5",
+        C,
+        "Metformin is contraindicated in end-stage kidney disease because of lactic acidosis.",
+        "Do not prescribe; choose another glucose-lowering medicine.",
+    ),
+    (
+        "nsaid",
+        True,
+        "N18.4",
+        C,
+        "An NSAID is not recommended in advanced kidney disease: it can cause acute kidney failure.",
+        "Do not prescribe an NSAID; choose paracetamol.",
+    ),
+    (
+        "nsaid",
+        True,
+        "N18.5",
+        C,
+        "An NSAID is not recommended in end-stage kidney disease.",
+        "Do not prescribe an NSAID; choose paracetamol.",
+    ),
 ]
 
 CONTRAINDICATION_RULES: tuple[Rule, ...] = tuple(
@@ -562,7 +596,7 @@ _ADULT_LIMITS_MG: dict[str, tuple[float, float]] = {
     "spironolactone": (100, 400),
     "amoxicillin": (1000, 3000),
     "cefuroxime": (500, 1000),
-    "azithromycin": (500, 500),
+    "azithromycin": (1000, 1000),  # 1 g once is a standard single-dose regimen
     "clarithromycin": (500, 1000),
     "ciprofloxacin": (750, 1500),
     "levofloxacin": (750, 750),
