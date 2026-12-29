@@ -1,14 +1,14 @@
 """Fix the label vector size for bge-m3, index it, and keep the passage URL (MED-29)
 
 Revision ID: 0009
-Revises: 0008
+Revises: 0008b
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "0009"
-down_revision = "0008"
+down_revision = "0008b"
 branch_labels = None
 depends_on = None
 
