@@ -29,6 +29,9 @@ dist/
 *.log
 *.tmp
 
+# Database backups
+backups/
+
 # Local databases
 *.sqlite3
 *.db
