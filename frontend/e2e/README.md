@@ -43,3 +43,5 @@ cd frontend && E2E_MODE=api E2E_PASSWORD="$SEED_PASSWORD" npm run test:e2e
 `.github/workflows/e2e.yml` runs the demo scenario on every pull request, and the API scenario once the branch has the backend (after the chains are merged into `dev`). A failed run uploads the Playwright report, the trace and the API log.
 
 `accessibility.spec.ts` (MED-50): every main screen in Russian and English passes the WCAG 2.1 AA checks of axe-core; switching the language keeps typed text; the patient's and the doctor's main flows are completed with the keyboard alone. Demo data only; see `docs/languages-and-accessibility.md`.
+
+`click-count.spec.ts` (MED-51, NFR-12): counts the clicks of the main doctor flow from the patient list (open, record, check, decide) for a safe medicine and for an accepted risk; the result is in `docs/usability/results.md`. Demo data only.
