@@ -21,6 +21,20 @@ from db_guard import UnsafeTestDatabase, check_test_database  # noqa: E402
 # A separate database is created for them, so development data is never touched.
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
 
+# NFR-17: the least coverage of app/engine and app/scheduling.py, in percent.
+MINIMUM_COVERAGE = 70
+
+
+def pytest_configure(config):
+    """In CI a coverage below the limit fails the run.
+
+    GitHub Actions sets CI=true. On a laptop the report is only shown, because a run of
+    a single test file covers less than the whole suite.
+    """
+    coverage = config.pluginmanager.getplugin("_cov")
+    if os.environ.get("CI") == "true" and coverage is not None:
+        coverage.options.cov_fail_under = MINIMUM_COVERAGE
+
 
 def _checked_test_url() -> str:
     """The test database URL, after making sure that dropping it is safe."""
