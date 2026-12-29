@@ -52,3 +52,32 @@ def test_the_search_is_available_to_a_signed_in_doctor(world):
     assert response.json() == [{"code": "I10", "name": "Артериальная гипертензия"}]
     short = world.client.get("/icd10", params={"query": "a"}, headers=world.headers("doctor_a"))
     assert short.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("text", "code"),
+    [
+        ("Острый тонзиллит", "J03.9"),
+        ("ангина", "J03.9"),
+        ("Хронический тонзиллит, обострение", "J35.0"),
+        ("ОРВИ, 2-й день", "J06.9"),
+        ("Острый бронхит", "J20.9"),
+        ("Хр. гастрит", "K29.5"),
+        ("Гастрит", "K29"),
+        ("СД 2 типа", "E11.9"),
+        ("ИБС, стенокардия напряжения", "I25"),
+        ("ГЭРБ", "K21.9"),
+    ],
+)
+def test_common_outpatient_diagnoses_and_abbreviations_get_a_code(text, code):
+    assert icd10.code_for(text) == code
+
+
+@pytest.mark.parametrize("text", ["Диагноз уточняется", "головная боль", "кашель", "бабушка"])
+def test_an_alias_matches_only_a_whole_word(text):
+    assert icd10.code_for(text) is None
+
+
+def test_every_alias_points_to_a_code_with_a_name():
+    for alias, code in icd10.ALIASES.items():
+        assert icd10.name_of(code), alias
