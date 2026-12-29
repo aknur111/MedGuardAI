@@ -17,6 +17,7 @@ from app.api.deps import SessionDep
 from app.api.visits import DoctorUser, OwnVisit
 from app.config import get_settings
 from app.mapping import condition_code, drug_for, drug_names
+from app.model_gate import get_gate
 from app.models import EntitySuggestion, VisitVersion
 
 router = APIRouter(tags=["visit record"])
@@ -25,12 +26,13 @@ router = APIRouter(tags=["visit record"])
 def get_chat() -> extraction.Chat:
     """The model call; tests replace it with a fake."""
     settings = get_settings()
-    return extraction.ollama_chat(
+    chat = extraction.ollama_chat(
         settings.ollama_url,
         settings.llm_model,
         settings.llm_timeout_seconds,
         settings.ollama_allowed_hosts,
     )
+    return get_gate().limited(chat)
 
 
 ChatDep = Annotated[extraction.Chat, Depends(get_chat)]
@@ -94,7 +96,11 @@ def extract_entities(
         or 1
     )
     model = get_settings().llm_model
-    result = extraction.extract(visit.note, chat, model=model)
+    note = visit.note
+    # Give the database connection back while the model works: it takes seconds, and the
+    # pool is shared with every other request, the safety check included (NFR-01).
+    session.commit()
+    result = extraction.extract(note, chat, model=model)
 
     names = drug_names(session)
     rows = []
