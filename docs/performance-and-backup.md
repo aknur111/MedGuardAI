@@ -45,10 +45,14 @@ docker compose exec backup bash -c 'dropdb --if-exists --force "$PGDATABASE" && 
 docker compose start api
 ```
 
-Checked on 29 December 2026 without Docker, against PostgreSQL 16 with 10,000 patients: a backup with its test takes about 2 s and 2 MB. The comparison passed while new patients were being added. A wrong password, a failing restore and a single missing row were each reported and left no new file.
+Checked on 29 December 2026 in Docker on a MacBook (Apple silicon) with an empty database: the first backup was restored and compared, 22 tables.
+
+Checked on the same day without Docker, against PostgreSQL 16 with 10,000 patients: a backup with its test takes about 2 s and 2 MB. The comparison passed while new patients were being added. A wrong password, a failing restore and a single missing row were each reported and left no new file.
 
 **Limits.** The files hold patient data and are not encrypted: only their owner can read them, and the folder has to be on an encrypted disk (FileVault), best not the disk of the database. Work done since the last night is not in the copy.
 
 ## Restart after a crash
 
-The services restart by themselves (`restart: unless-stopped`). When PostgreSQL was killed under the load of 20 users, no confirmed prescription was lost (0 of 1,553 in three runs), and the first check succeeded 2.7 to 2.8 s after the crash; there a script started the database again after one second. The restart by Docker has not been tested yet.
+The services restart by themselves (`restart: unless-stopped`). When PostgreSQL was killed under the load of 20 users, no confirmed prescription was lost (0 of 1,553 in three runs), and the first check succeeded 2.7 to 2.8 s after the crash; there a script started the database again after one second.
+
+In Docker on a MacBook the database process was stopped with `kill -INT 1` inside its container. 20 seconds later the container was running again and healthy, and `/health` of the API answered `ok`, without any action by a person. A power loss of the whole laptop was not tested.
