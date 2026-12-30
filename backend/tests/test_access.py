@@ -20,6 +20,7 @@ MATRIX = {
     ("post", "/auth/register"): EVERYONE,
     ("post", "/auth/logout"): SIGNED_IN,
     ("get", "/auth/me"): SIGNED_IN,
+    ("get", "/patients"): {"doctor_a", "doctor_b"},
     # The record of patient A, who belongs to clinic A.
     ("get", "/patients/{patient_id}"): {"doctor_a", "patient_a"},
     ("post", "/patients/{patient_id}/prescriptions"): {"doctor_a"},
