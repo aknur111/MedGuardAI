@@ -285,6 +285,8 @@ The engine has unit tests with at least 20 positive and 20 negative cases for ea
 cd backend && python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/pytest && .venv/bin/ruff check . ../data
 ```
 
+Every run ends with a coverage report of the safety engine and the schedule generator (NFR-17). In CI the run fails below 70 %.
+
 Tests that need PostgreSQL are skipped unless `TEST_DATABASE_URL` is set. With the Compose database running, from the repository root:
 
 ```bash
