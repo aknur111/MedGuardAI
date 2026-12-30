@@ -239,3 +239,35 @@ def test_creating_editing_and_approving_are_journalled(world):
         ("edit_schedule", schedule["id"]),
         ("approve_schedule", schedule["id"]),
     ]
+
+
+def colleague_schedule(world, start, days=5):
+    """An approved schedule of warfarin by another doctor of the clinic."""
+    colleague = world.add_colleague()
+    warfarin = prescribe(world, "warfarin", 5, 1, days, login=colleague)
+    made = draft(world, warfarin, login=colleague, start_date=start).json()
+    assert approve(world, made["id"], login=colleague).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("other_starts", "mine_starts", "conflict"),
+    [
+        ("2027-03-01", "2027-01-11", False),  # the other one begins after mine has ended
+        ("2027-01-01", "2027-02-01", False),  # the other one ended before mine begins
+        ("2027-01-14", "2027-01-11", False),  # begins the day after mine ends (11th to 13th)
+        ("2027-01-13", "2027-01-11", True),  # begins on the last day of mine
+        ("2027-01-09", "2027-01-11", True),  # still running when mine begins
+        ("2027-01-11", "2027-01-11", True),
+        ("2027-01-10", "2027-01-11", True),  # 5 days from the 10th: runs on the 11th
+    ],
+)
+def test_only_medicines_taken_at_the_same_time_are_checked(
+    world, other_starts, mine_starts, conflict
+):
+    colleague_schedule(world, other_starts)
+
+    mine = draft(world, prescribe(world, "ibuprofen", 400, 3, 3), start_date=mine_starts).json()
+
+    assert bool(mine["blocking_alerts"]) is conflict
+    if not conflict:
+        assert approve(world, mine["id"]).status_code == 200

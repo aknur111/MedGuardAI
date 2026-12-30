@@ -2,6 +2,7 @@
 
 import json
 
+import httpx
 import pytest
 from sqlalchemy import select
 
@@ -149,6 +150,83 @@ def test_allergy_groups_are_matched():
     assert ex.match_group("пыльца") is None
 
 
+@pytest.mark.parametrize(
+    "text", ["нистатин", "аллергия на нистатин", "пеницилламин", "на Пеницилламин сыпь"]
+)
+def test_a_group_word_inside_another_name_is_not_a_group(text):
+    assert ex.match_group(text) is None
+
+
+def test_a_group_word_must_start_a_word():
+    assert ex.match_group("аллергия на статины") == "statin"
+    assert ex.match_group("пенициллиновый ряд") == "penicillin"
+
+
+# ------------------------------------------------------------------- the model call
+
+
+def recording_client(monkeypatch, answer: httpx.Response):
+    """Replace httpx.Client in app.extraction; record its settings and the requests."""
+    made, sent = [], []
+    real = httpx.Client
+
+    def client(**kwargs):
+        made.append(kwargs)
+
+        def handle(request):
+            sent.append(request)
+            return answer
+
+        return real(**kwargs, transport=httpx.MockTransport(handle))
+
+    monkeypatch.setattr(ex.httpx, "Client", client)
+    return made, sent
+
+
+def test_the_model_call_ignores_proxy_settings(monkeypatch):
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.example:3128")
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    answer = httpx.Response(200, json={"message": {"content": '{"entities": []}'}})
+    made, sent = recording_client(monkeypatch, answer)
+
+    text = ex.ollama_chat("http://127.0.0.1:11434", "m")("system", "заметка", {})
+
+    assert text == '{"entities": []}'
+    assert made and all(kwargs["trust_env"] is False for kwargs in made)
+    assert sent[0].url.host == "127.0.0.1"
+
+
+@pytest.mark.parametrize("url", ["http://10.0.0.5:11434", "https://llm.example.com"])
+def test_a_model_url_outside_this_machine_is_refused(monkeypatch, url):
+    made, sent = recording_client(monkeypatch, httpx.Response(200, json={}))
+
+    with pytest.raises(ex.ModelUnavailable, match="not local"):
+        ex.ollama_chat(url, "m")("system", "заметка", {})
+    assert sent == []
+
+
+def test_a_deliberately_added_model_host_is_used(monkeypatch):
+    answer = httpx.Response(200, json={"message": {"content": "x"}})
+    made, sent = recording_client(monkeypatch, answer)
+
+    assert ex.ollama_chat("http://ollama:11434", "m", extra_hosts="ollama")("s", "p", {}) == "x"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(200, text="<html>proxy</html>"),
+        httpx.Response(200, json={"error": "model not found"}),
+        httpx.Response(503, text="busy"),
+    ],
+)
+def test_an_unusable_model_answer_is_model_unavailable(monkeypatch, answer):
+    recording_client(monkeypatch, answer)
+
+    with pytest.raises(ex.ModelUnavailable):
+        ex.ollama_chat("http://127.0.0.1:11434", "m")("system", "заметка", {})
+
+
 # ----------------------------------------------------------------- through the API
 
 
@@ -206,7 +284,7 @@ def test_suggestions_are_mapped_to_drugs_classes_and_codes(world, visit):
     assert (
         found["Лизиноприл"]["dose"] == "10 мг" and found["Лизиноприл"]["entry_kind"] == "medication"
     )
-    assert found["АГ 2 ст"]["code"] is None  # an abbreviation, no ICD-10 name in the text
+    assert found["АГ 2 ст"]["code"] == "I10"  # an abbreviation, matched as a whole word
     # A group allergy points to a drug of the class, so the engine checks the whole class.
     assert found["пенициллины"]["drug_id"] == world.drug_ids["amoxicillin"]
     assert body["negated"] == ["Аллергии на другие препараты"]
@@ -391,4 +469,6 @@ def test_conditions_get_the_most_specific_icd10_code():
 
     assert condition_code("Хронический гастрит в ремиссии") == "K29.5"
     assert condition_code("сахарный диабет 2 типа") == "E11.9"
-    assert condition_code("АГ 2 ст") is None
+    # Abbreviations are aliases matched as whole words, so "аг" is not found in "диагноз".
+    assert condition_code("АГ 2 ст") == "I10"
+    assert condition_code("Диагноз уточняется") is None

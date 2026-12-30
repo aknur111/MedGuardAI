@@ -9,15 +9,18 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import audit
 from app.api.deps import SessionDep, require_roles
-from app.api.patients import AccessiblePatient, ClinicalUser, accessible_patient
+from app.api.patients import AccessiblePatient, accessible_patient
+from app.config import get_settings
 from app.engine.engine import run_checks
 from app.engine.types import Finding, Proposal
 from app.models import (
     Alert,
+    AlertExplanation,
     Decision,
     DecisionAction,
     Doctor,
@@ -77,6 +80,9 @@ class AlertOut(BaseModel):
     # FR-27: informational findings start collapsed, critical ones never hide.
     collapsed_by_default: bool
     decision: DecisionOut | None
+    # The stored explanation (FR-32), if one was made: POST /alerts/{id}/explanation.
+    explanation: str | None = None
+    explanation_mode: str | None = None
 
 
 class PrescriptionOut(BaseModel):
@@ -118,6 +124,19 @@ def _prescription_out(session: Session, prescription: Prescription) -> Prescript
             select(Decision).where(Decision.alert_id.in_([a.id for a in alerts]))
         )
     }
+    # Stored explanations are shown only while generation is on (MED-33, FR-32).
+    explanations = (
+        {
+            row.alert_id: row
+            for row in session.scalars(
+                select(AlertExplanation).where(
+                    AlertExplanation.alert_id.in_([a.id for a in alerts])
+                )
+            )
+        }
+        if get_settings().generated_explanations
+        else {}
+    )
     items = [
         AlertOut(
             id=alert.id,
@@ -134,6 +153,8 @@ def _prescription_out(session: Session, prescription: Prescription) -> Prescript
             rule_code=alert.rule_code,
             collapsed_by_default=alert.severity == Severity.INFORMATIONAL,
             decision=_decision_out(decisions[alert.id]) if alert.id in decisions else None,
+            explanation=explanations[alert.id].text if alert.id in explanations else None,
+            explanation_mode=explanations[alert.id].mode if alert.id in explanations else None,
         )
         for alert in alerts
     ]
@@ -228,8 +249,12 @@ def propose_medicine(
 
 @router.get("/prescriptions/{prescription_id}", response_model=PrescriptionOut)
 def read_prescription(
-    prescription_id: int, user: ClinicalUser, session: SessionDep
+    prescription_id: int, user: DoctorUser, session: SessionDep
 ) -> PrescriptionOut:
+    """For doctors only: the reply is the safety check, which a patient never sees.
+
+    A patient sees medicines through the approved schedule (FR-35).
+    """
     prescription = session.get(Prescription, prescription_id)
     if prescription is None:
         raise HTTPException(403, "No access to this prescription")  # same answer as no access
@@ -277,6 +302,11 @@ def decide(alert_id: int, body: DecisionIn, user: DoctorUser, session: SessionDe
     audit.record(
         session, user, _JOURNAL_ACTION[body.action], object_type="alert", object_id=alert.id
     )
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as error:
+        # A parallel request answered the same alert first; the database allows one decision.
+        session.rollback()
+        raise HTTPException(409, "This alert already has a decision") from error
     session.refresh(decision)
     return _decision_out(decision)

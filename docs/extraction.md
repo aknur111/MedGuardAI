@@ -53,26 +53,43 @@ matched once; suggesting a negated mention is a false positive.
 
 ## Results
 
-Held-out test set, 80 notes, qwen3.5:4b on a Colab T4 (full tables and every error in
-`docs/eval/extraction-report.md`, dev set in `docs/eval/extraction-dev.md`).
+Held-out test set, 80 notes, qwen3.5:4b on a Colab T4: the **first run**, made before any
+test error had been seen (`docs/eval/extraction-report.md`; dev set in
+`docs/eval/extraction-dev.md`).
 
-| Kind | F1, first prompt | F1, current prompt |
-|---|---|---|
-| medication | 0.99 | 0.98 |
-| allergy | 0.94 | 1.00 |
-| condition | 0.81 | 0.99 |
-| observation | 0.98 | 0.95 |
+| Kind | Precision | Recall | F1 |
+|---|---|---|---|
+| medication | 0.99 | 0.99 | 0.99 |
+| allergy | 1.00 | 0.88 | 0.94 |
+| condition | 0.70 | 0.97 | 0.81 |
+| observation | 0.98 | 0.99 | 0.98 |
 
-All answers validated against the schema; latency per note median 4.8 s, p95 6.6 s.
-FR-17 (F1 >= 0.80 for medicines and allergies) is met.
+All answers validated against the schema; latency per note median 5.4 s, p95 7.3 s.
+FR-17 (F1 >= 0.80 for medicines and allergies) is met on these held-out figures.
 
 The first prompt suggested complaints ("головная боль", "изжога") as conditions (48 of
 49 condition false positives), missed the short allergy form "На спиронолактон одышка"
-and the abbreviation "БА". Three rules were added to the prompt from the errors of the
-**dev** set, which showed the same patterns: complaints are not conditions,
-abbreviations of diagnoses are conditions, "На <лекарство> <реакция>" is an allergy. The
-test set was then run once more. Its errors had been seen after the first run, so the
-second test figure is slightly optimistic; the dev and test errors were the same kind.
+and the abbreviation "БА". Three rules were added to the prompt: complaints are not
+conditions, abbreviations of diagnoses are conditions, "На <лекарство> <реакция>" is an
+allergy. The example of the last rule is a phrase of test note N027, and the test errors
+had been seen, so the test set is no longer held-out for the current prompt. Its second
+run (F1 0.98 medication, 1.00 allergy, 0.99 condition, 0.95 observation;
+`docs/eval/extraction-test-rerun.md`) only shows that the rules work on the notes they
+were written from. The held-out figure for the current
+prompt comes from 80 new test notes of seed 2031, run once on the demo laptop (Apple M4,
+16 GB) on 12 December 2026 (`docs/eval/extraction-seed2031.md`):
+
+| Kind | Precision | Recall | F1 |
+|---|---|---|---|
+| medication | 1.00 | 0.94 | 0.97 |
+| allergy | 1.00 | 1.00 | 1.00 |
+| condition | 0.97 | 0.98 | 0.97 |
+| observation | 1.00 | 0.88 | 0.93 |
+
+All answers validated; latency per note median 9.1 s, p95 13.8 s. FR-17 is met. The new rules
+hold on unseen notes (condition precision 0.70 to 0.97, all allergies found), but medicine
+recall fell from 0.99 to 0.94: ten medicines were missed once each (among them Диротон,
+Верошпирон, Омез, Метформин). This is the next thing to fix in the prompt.
 
 What remains: blood pressure and pulse are now missed 10 times (observation recall
 0.92), and five medicines were missed once each. Both stay suggestions the doctor can
@@ -84,3 +101,18 @@ apart from an invalid answer.
 
 Limits of this evaluation: the notes are synthetic and more regular than real ones, so
 the figures are an upper bound until the pilot clinic's notes can be annotated (MED-21).
+
+## Entities typed by the doctor and ICD-10 aliases
+
+An entity that the doctor adds or edits by hand on `POST /visits/{id}/entities` gets its
+substance or ICD-10 code from its name in the same way as a suggestion (`app/mapping.py`),
+unless the doctor chose one. Before, a medicine typed by hand stayed "not recognised" and a
+diagnosis such as "Острый тонзиллит" had no code, so every check reported insufficient data
+(found by Nuray when testing the MED-35 screen).
+
+The ICD-10 table (`app/icd10.py`) now also has common outpatient diagnoses (acute
+tonsillitis, pharyngitis, bronchitis, sinusitis, upper respiratory infection, pneumonia,
+otitis, cystitis, GERD, migraine and others) and a list of aliases that doctors write:
+"ОРВИ", "ангина", "АГ", "ИБС", "СД 2", "Хр. гастрит", "ГЭРБ". An alias matches only as a
+whole word, so "аг" is not found in "диагноз", and the longest match wins, so "хронический
+тонзиллит" is J35.0, not the acute J03.9.

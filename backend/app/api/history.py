@@ -236,3 +236,18 @@ def review_entry(body: ReviewIn, entry: Entry, user: DoctorUser, session: Sessio
     _journal(session, user, f"{body.verdict.value}_entry", result)
     session.commit()
     return history_out(result)
+
+
+@router.post("/history/{entry_id}/stop", response_model=HistoryOut)
+def stop_medicine(entry: Entry, user: DoctorUser, session: SessionDep) -> HistoryOut:
+    """The doctor records that a medicine is no longer taken.
+
+    Whatever its source, so that a finished course stops raising alerts. The entry stays
+    in the log. Allergies and diagnoses cannot be ended this way.
+    """
+    if entry.kind != EntryKind.MEDICATION or entry.status != EntryStatus.ACTIVE:
+        raise HTTPException(409, "Only an active medicine can be stopped")
+    entry.status = EntryStatus.WITHDRAWN
+    _journal(session, user, "stop_medicine", entry)
+    session.commit()
+    return history_out(entry)

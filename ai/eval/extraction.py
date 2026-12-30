@@ -75,17 +75,13 @@ class NoteResult:
 
 @dataclass
 class Score:
-    counts: dict[str, Counts] = field(
-        default_factory=lambda: {k: Counts() for k in KINDS}
-    )
+    counts: dict[str, Counts] = field(default_factory=lambda: {k: Counts() for k in KINDS})
     notes: list[NoteResult] = field(default_factory=list)
 
     @property
     def answered(self) -> list[NoteResult]:
         """Notes the model answered at all (not timed out or unreachable)."""
-        return [
-            n for n in self.notes if n.error is None or n.error.startswith("The model")
-        ]
+        return [n for n in self.notes if n.error is None or n.error.startswith("The model")]
 
     @property
     def valid_share(self) -> float:
@@ -98,11 +94,7 @@ def score_note(note: Note, result: ex.Extraction, score: Score) -> None:
     wrong = []
     for entity in result.entities:
         match = next(
-            (
-                g
-                for g in open_gold
-                if g.kind == entity.kind and same_thing(entity.text, g.surface)
-            ),
+            (g for g in open_gold if g.kind == entity.kind and same_thing(entity.text, g.surface)),
             None,
         )
         if match is None:
@@ -126,9 +118,7 @@ def score_note(note: Note, result: ex.Extraction, score: Score) -> None:
     )
 
 
-def evaluate(
-    notes: list[Note], chat: ex.Chat, model: str, log=print, warm_up=True
-) -> Score:
+def evaluate(notes: list[Note], chat: ex.Chat, model: str, log=print, warm_up=True) -> Score:
     """Scores every note. One unscored call first loads the model into memory, so the
     first note does not pay the cold start (measured separately in MED-28)."""
     score = Score()
@@ -202,18 +192,12 @@ def report(score: Score, meta: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Evaluate the extraction (MED-34)")
     parser.add_argument("--model", default=os.environ.get("LLM_MODEL", "qwen3.5:4b"))
-    parser.add_argument(
-        "--url", default=os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
-    )
+    parser.add_argument("--url", default=os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"))
     parser.add_argument("--split", choices=["dev", "test"], default="test")
     parser.add_argument("--size", type=int, default=DEFAULT_SIZE)
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
-    parser.add_argument(
-        "--limit", type=int, default=0, help="Evaluate only the first N notes"
-    )
-    parser.add_argument(
-        "--machine", default="not stated", help="Hardware, for the report"
-    )
+    parser.add_argument("--limit", type=int, default=0, help="Evaluate only the first N notes")
+    parser.add_argument("--machine", default="not stated", help="Hardware, for the report")
     parser.add_argument("--out", default="docs/eval/extraction-report")
     args = parser.parse_args(argv)
 

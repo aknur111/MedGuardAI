@@ -76,7 +76,7 @@ AccessiblePatient = Annotated[Patient, Depends(accessible_patient)]
 
 
 class AcceptedRiskOut(BaseModel):
-    """A risk a doctor accepted, kept visible on the card (FR-29)."""
+    """A risk a doctor accepted, kept visible on the card the doctor opens (FR-29)."""
 
     alert_id: int
     drug: str
@@ -129,8 +129,9 @@ def accepted_risks(session: Session, patient_id: int) -> list[AcceptedRiskOut]:
 @router.get("/{patient_id}", response_model=PatientOut)
 def read_patient(patient: AccessiblePatient, user: ClinicalUser, session: SessionDep) -> PatientOut:
     profile = PatientOut.model_validate(patient)
-    profile.accepted_risks = accepted_risks(session, patient.id)
     if user.role is Role.DOCTOR:
+        # The patient never sees the doctor's alerts, accepted or not.
+        profile.accepted_risks = accepted_risks(session, patient.id)
         audit.record(session, user, "open_record", object_type="patient", object_id=patient.id)
         session.commit()
     return profile
@@ -152,6 +153,4 @@ def change_profile(
     patient.phone = body.phone
     audit.record(session, user, "profile_change", object_type="patient", object_id=patient.id)
     session.commit()
-    profile = PatientOut.model_validate(patient)
-    profile.accepted_risks = accepted_risks(session, patient.id)
-    return profile
+    return PatientOut.model_validate(patient)

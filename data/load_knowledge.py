@@ -48,13 +48,15 @@ OPENFDA_URL = "https://api.fda.gov/drug/label.json"
 def download_ddinter(client: httpx.Client, folder: Path | None) -> list[kb.Pair]:
     pairs: list[kb.Pair] = []
     for code in DDINTER_CODES:
+        name = f"ddinter_downloads_code_{code}.csv"
         if folder is not None:
-            text = (folder / f"ddinter_downloads_code_{code}.csv").read_text(encoding="utf-8")
+            text = (folder / name).read_text(encoding="utf-8")
         else:
             response = client.get(DDINTER_URL.format(code))
             response.raise_for_status()
             text = response.text
-        pairs += kb.read_ddinter(io.StringIO(text))
+        # Refuses a file without the DDInter columns or without rows (kb.KnowledgeError).
+        pairs += kb.read_ddinter(io.StringIO(text), name)
     return pairs
 
 
@@ -64,18 +66,33 @@ def single_ingredient(label: dict, name: str) -> bool:
     return name in generic and " and " not in generic and "," not in generic
 
 
+# How each substance is given in outpatient care. A label for another route (paracetamol
+# for infusion) describes other risks, so it is used only when no label has these.
+ROUTES = {"salbutamol": {"RESPIRATORY (INHALATION)", "ORAL"}}
+DEFAULT_ROUTES = {"ORAL"}
+
+
+def outpatient_route(label: dict, ingredient: str) -> bool:
+    routes = {route.upper() for route in label.get("openfda", {}).get("route", [])}
+    return bool(routes & ROUTES.get(ingredient, DEFAULT_ROUTES))
+
+
 def newest_label(client: httpx.Client, ingredient: str) -> dict | None:
-    """The newest prescription label of the substance alone that has interaction text."""
+    """The newest prescription label of the substance alone that has interaction text,
+    for the outpatient route when there is one."""
     name = kb.US_NAMES.get(ingredient, ingredient)
     query = (
         f'openfda.generic_name:"{name}" AND openfda.product_type:"HUMAN PRESCRIPTION DRUG" '
         "AND _exists_:drug_interactions"
     )
-    response = client.get(OPENFDA_URL, params={"search": query, "limit": 50})
+    # Newest first, so that the 50 results always include the latest label.
+    params = {"search": query, "sort": "effective_time:desc", "limit": 50}
+    response = client.get(OPENFDA_URL, params=params)
     if response.status_code == 404:  # openFDA answers 404 when nothing matches
         return None
     response.raise_for_status()
     results = [r for r in response.json().get("results", []) if single_ingredient(r, name)]
+    results = [r for r in results if outpatient_route(r, ingredient)] or results
     return max(results, key=lambda r: r.get("effective_time", ""), default=None)
 
 
@@ -101,6 +118,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ddinter-dir", type=Path, help="Use downloaded DDInter CSV files")
     parser.add_argument("--include-unknown", action="store_true",
                         help="Also load pairs whose DDInter level is Unknown (informational)")
+    parser.add_argument("--allow-mass-deactivation", action="store_true",
+                        help="Allow switching off more than 5 rules and 10%% of DDInter rules")
     parser.add_argument("--no-labels", action="store_true")
     parser.add_argument("--no-embed", action="store_true")
     parser.add_argument("--report", type=Path, default=Path("docs/knowledge-base-load.json"))
@@ -128,12 +147,20 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Curated rules and dose ranges synchronised; {added} drug names added.")
 
         if not args.no_ddinter:
-            pairs = download_ddinter(http, args.ddinter_dir)
             version = f"download {today.isoformat()}" if args.ddinter_dir is None else "local files"
-            report = kb.load_ddinter(
-                session, pairs, version=version, released=today,
-                include_unknown=args.include_unknown,
-            )
+            try:
+                pairs = download_ddinter(http, args.ddinter_dir)
+                report = kb.load_ddinter(
+                    session,
+                    pairs,
+                    version=version,
+                    released=today,
+                    include_unknown=args.include_unknown,
+                    allow_mass_deactivation=args.allow_mass_deactivation,
+                )
+            except kb.KnowledgeError as error:
+                print(f"DDInter not loaded, nothing changed: {error}", file=sys.stderr)
+                return 2
             summary["ddinter"] = {
                 "rows_read": len(pairs),
                 "added": report.added,
@@ -141,6 +168,7 @@ def main(argv: list[str] | None = None) -> int:
                 "switched_off": report.deactivated,
                 "by_level": report.by_level,
                 "curated_switched_off": report.curated_switched_off,
+                "ddinter_kept_off": report.ddinter_kept_off,
             }
             print(f"DDInter: {summary['ddinter']}")
 
@@ -155,13 +183,14 @@ def main(argv: list[str] | None = None) -> int:
                     continue
                 sections += kb.label_sections(ingredient, label)
             embed = None if args.no_embed else ollama_embedder(ollama, embed_model)
-            counts = kb.load_labels(session, sections, embed=embed)
+            counts = kb.load_labels(session, sections, embed=embed, checked=ingredients)
             summary["labels"] = {
                 "passages": counts,
                 "without_label": missing,
                 "embedded": embed is not None,
             }
-            print(f"Labels: {sum(counts.values())} passages for {len(counts)} substances; "
+            with_passages = sum(1 for count in counts.values() if count)
+            print(f"Labels: {sum(counts.values())} passages for {with_passages} substances; "
                   f"no label for {missing or 'none'}")
 
         session.commit()

@@ -21,6 +21,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -257,7 +258,48 @@ class ModelUnavailable(RuntimeError):
     """The local model server cannot be reached; the doctor enters entities by hand."""
 
 
-def ollama_chat(url: str, model: str, timeout: float = 120.0) -> Chat:
+# Hosts that keep the note on this machine: loopback, and the Mac host as seen from a
+# Docker container (docs/llm/MED-28-local-model.md). OLLAMA_ALLOWED_HOSTS adds others.
+LOCAL_MODEL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "host.docker.internal"})
+
+
+def check_local_model_url(url: str, extra_hosts: str = "") -> None:
+    """Refuse a model URL outside this machine, so a note is never sent elsewhere (NFR-08)."""
+    allowed = LOCAL_MODEL_HOSTS | {h.strip().lower() for h in extra_hosts.split(",") if h.strip()}
+    host = (urlsplit(url).hostname or "").lower()
+    if host not in allowed:
+        raise ModelUnavailable(
+            f"The model URL host {host or '(none)'!r} is not local; visit notes stay on this "
+            "machine (NFR-08)."
+        )
+
+
+def post_to_local_model(
+    url: str, path: str, body: dict, timeout: float, extra_hosts: str = ""
+) -> dict:
+    """POST to the local model server and return its JSON object.
+
+    trust_env=False: HTTP_PROXY and similar settings would send the note to a proxy,
+    even for 127.0.0.1 when NO_PROXY is not set (NFR-08).
+    """
+    check_local_model_url(url, extra_hosts)
+    try:
+        with httpx.Client(timeout=timeout, trust_env=False) as client:
+            response = client.post(f"{url.rstrip('/')}{path}", json=body)
+    except httpx.HTTPError as error:
+        raise ModelUnavailable(f"The language model is not reachable: {error}") from error
+    if response.status_code != 200:
+        raise ModelUnavailable(f"The language model answered {response.status_code}")
+    try:
+        data = response.json()
+    except ValueError as error:
+        raise ModelUnavailable("The language model did not answer with JSON") from error
+    if not isinstance(data, dict) or data.get("error"):
+        raise ModelUnavailable("The language model gave an unusable answer")
+    return data
+
+
+def ollama_chat(url: str, model: str, timeout: float = 120.0, extra_hosts: str = "") -> Chat:
     """A `Chat` that calls a local Ollama server with the JSON schema as format."""
 
     def chat(system: str, prompt: str, schema: dict) -> str:
@@ -273,13 +315,9 @@ def ollama_chat(url: str, model: str, timeout: float = 120.0) -> Chat:
             "keep_alive": "30m",
             "options": {"temperature": 0, "num_predict": 800, "num_ctx": 4096, "seed": 42},
         }
-        try:
-            response = httpx.post(f"{url}/api/chat", json=body, timeout=timeout)
-        except httpx.HTTPError as error:
-            raise ModelUnavailable(f"The language model is not reachable: {error}") from error
-        if response.status_code != 200:
-            raise ModelUnavailable(f"The language model answered {response.status_code}")
-        return response.json().get("message", {}).get("content", "")
+        data = post_to_local_model(url, "/api/chat", body, timeout, extra_hosts)
+        message = data.get("message")
+        return message.get("content", "") if isinstance(message, dict) else ""
 
     return chat
 
@@ -310,26 +348,75 @@ def normalise(text: str) -> str:
     return " ".join(_words(text))
 
 
+# Endings of Russian nouns, so "варфарина" and "Сумамеда" match their names but
+# "Аторика" (etoricoxib) does not match "Аторис" and "Тералиджен" does not match "Тералив".
+CASE_ENDINGS = (
+    "", "а", "я", "у", "ю", "ом", "ем", "ой", "ей", "ою", "ею", "е", "и", "ы",
+    "ов", "ев", "ам", "ям", "ами", "ями", "ах", "ях",
+)  # fmt: skip
+# Words that mark a combination product ("Нурофен Плюс", "Ко-Диротон", "Энап-Н",
+# "ибупрофен + парацетамол"). Such a product holds more than one substance.
+COMBINATION_WORDS = frozenset(
+    {"плюс", "plus", "ко", "co", "н", "h", "нл", "hl", "нд", "hd", "комби", "combi", "дуо", "duo"}
+    | {"композитум", "compositum"}
+)
+
+
+def _same_word(word: str, name_word: str) -> bool:
+    """`word` is `name_word` itself or with a Russian case ending."""
+    if len(name_word) <= 2:
+        return word == name_word
+    stems = {name_word}
+    if name_word[-1] in "аяоеиыйь":
+        stems.add(name_word[:-1])
+    return any(word == stem + ending for stem in stems for ending in CASE_ENDINGS)
+
+
 def match_drug(text: str, names: dict[str, int]) -> int | None:
     """The drug whose brand or generic name is written in `text`.
 
-    `names` maps normalised names (drug_names table) to drug ids. A name matches when all
-    its words start a word of the text, so "нурофена" and "Нурофен форте" both match
-    "нурофен". The longest name wins. The names come from `app.drug_names` (MED-31).
+    `names` maps normalised names (drug_names table) to drug ids. A name matches when
+    each of its words is written in the text, as it is or with a case ending, so
+    "нурофена" and "Нурофен форте" both match "нурофен". The longest name wins. The
+    names come from `app.drug_names` (MED-31).
+
+    A combination product is left unmapped (None), so it is shown as not recognised
+    instead of silently losing one of its substances: the text has a combination word
+    or "+", or it names two different substances.
     """
     words = _words(text)
-    best: tuple[int, int] | None = None
-    for name, drug_id in names.items():
-        parts = name.split()
-        if parts and all(
-            any(w.startswith(p if len(p) <= 4 else p[: len(p) - 1]) for w in words) for p in parts
-        ):
-            if best is None or len(name) > best[0]:
-                best = (len(name), drug_id)
-    return best[1] if best else None
+    if "+" in text or COMBINATION_WORDS.intersection(words):
+        return None
+    found = [
+        (name, drug_id)
+        for name, drug_id in names.items()
+        if name.split() and all(any(_same_word(w, p) for w in words) for p in name.split())
+    ]
+    # A name inside a longer matched name ("нурофен" in "нурофен форте") is the same product.
+    found = [
+        (name, drug_id)
+        for name, drug_id in found
+        if not any(other != name and set(name.split()) < set(other.split()) for other, _ in found)
+    ]
+    if len({drug_id for _, drug_id in found}) != 1:
+        return None
+    return max(found, key=lambda item: len(item[0]))[1]
+
+
+# Drugs whose names start like a group word but are not in that group.
+NOT_GROUP_WORDS = ("пеницилламин",)
 
 
 def match_group(text: str) -> str | None:
-    """The drug class of an allergy written as a group ("на пенициллины")."""
-    plain = normalise(text)
-    return next((cls for stem, cls in ALLERGY_GROUPS.items() if stem in plain), None)
+    """The drug class of an allergy written as a group ("на пенициллины").
+
+    A group word must start a word of the text, so "нистатин" is not a statin, and
+    names in NOT_GROUP_WORDS ("пеницилламин") are never a group.
+    """
+    for word in _words(text):
+        if word.startswith(NOT_GROUP_WORDS):
+            continue
+        for stem, cls in ALLERGY_GROUPS.items():
+            if word.startswith(stem):
+                return cls
+    return None

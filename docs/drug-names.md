@@ -21,8 +21,15 @@ step of `data/load_knowledge.py` for an existing one.
 ## Matching
 
 `app.extraction.match_drug` (MED-34) matches a written medicine against the table: every
-word of a name must start a word of the text, allowing a changed ending, so "нурофена",
-"Нурофен Экспресс" and "ибупрофен 400 мг" all map to ibuprofen; the longest name wins.
+word of a name must be written in the text as it is or with a Russian case ending, so
+"нурофена", "Нурофен Экспресс" and "ибупрофен 400 мг" all map to ibuprofen; the longest
+name wins. Only real endings are accepted, so "Аторика" (etoricoxib) is not "Аторис" and
+"Тералиджен" is not "Тералив".
+
+A combination product is never mapped to one of its substances: a text with "плюс", "ко",
+"Н" and similar words or a "+" ("Нурофен Плюс", "Ко-Диротон", "Энап-Н", "ибупрофен +
+парацетамол"), or one that names two different substances, stays not recognised, so the
+doctor sees that the check could not cover it.
 After extraction a medicine or allergy without a match keeps its text, gets no substance
 and is returned with `mapped: false`, which the screen shows as "не распознано".
 
@@ -33,8 +40,10 @@ and is returned with `mapped: false`, which the screen shows as "не распо
 - 107 medicines written as in visit notes (brands and Russian generic names in different
   endings, with doses and forms, Latin and US names), at least two per substance:
   **107 of 107 map to the right substance** (target at least 95 %);
-- 20 medicines outside our substances (Но-шпа, Найз, Аспирин, Амлодипин, Цефтриаксон, ...):
-  all 20 stay unrecognised;
+- 22 medicines outside our substances (Но-шпа, Найз, Аспирин, Амлодипин, Цефтриаксон, and
+  Тералиджен and Аторика, which start like our names): all 22 stay unrecognised;
+- 7 combination products (Ко-Диротон, Нурофен Плюс, Лозап плюс, Энап-Н, ...): all stay
+  unrecognised;
 - every name in the table maps to its own substance, so no two substances clash;
 - in the database: names are added once, without case duplicates; through the extraction
   API a generic name and a brand are mapped, and "Найз 100 мг" is kept with `mapped: false`.
