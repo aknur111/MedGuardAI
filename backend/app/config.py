@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +18,11 @@ class Settings(BaseSettings):
     session_minutes: int = 30
     max_failed_logins: int = 5
     lock_minutes: int = 15
+    # Notes at the model at the same time, notes that may wait for it, and for how long.
+    # The next note is refused at once, so the model never takes all worker threads.
+    llm_running: int = Field(default=1, ge=1)
+    llm_waiting: int = Field(default=2, ge=0)
+    llm_wait_seconds: float = Field(default=30.0, gt=0)
     # Local language model (MED-28). The API keeps working without it (FR-18 fallback).
     # Only local hosts are called (NFR-08); this adds others, comma-separated.
     ollama_allowed_hosts: str = ""

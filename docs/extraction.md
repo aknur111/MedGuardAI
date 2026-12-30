@@ -33,6 +33,24 @@ the doctor enters the entities by hand, as before. The model never decides alert
 
 Every call is audited as `extract_entities`.
 
+### When the model is busy
+
+The model reads a note in 11 to 14 s on a laptop (`docs/llm/latency-report-m4.md`), so its work must not hold what other requests need:
+
+- the database connection is given back before the model is called, and taken again to store the suggestions;
+- one note is read at a time and two more may wait, for at most 30 s (`LLM_RUNNING`, `LLM_WAITING`, `LLM_WAIT_SECONDS`, for each server process). The next note gets `available: false` at once with the reason "busy", and the doctor enters the findings by hand, as when the model is switched off.
+
+p95 of the safety check while 5 doctors work and N notes are sent to the model together. Load test of 29 December 2026: 2 CPU cores with the API, the database and the load generator on one machine, 10,000 synthetic patients, 215 rules, a stand-in model that answers in 14.2 s.
+
+| Notes at once | Before | After |
+|---|---|---|
+| 0 | 183 ms | 200 ms |
+| 15 | 13,581 ms | 156 ms |
+| 20 | 13,592 ms | 144 ms |
+| 45 | 41,755 ms, some notes ended with an error 500 | 162 ms, no errors |
+
+Before, the 15 connections of the pool were all held by waiting notes. The target is 3 s (NFR-01).
+
 ## Evaluation
 
 There are no real annotated notes we may use, so `ai/eval/notes.py` generates Russian
