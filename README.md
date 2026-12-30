@@ -203,6 +203,7 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 | `POST /patients/{id}/visits`, `GET /patients/{id}/visits`, `GET /visits/{id}` | 401 | 403 | own clinic | 403 |
 | `POST /visits/{id}/versions`, `POST /visits/{id}/entities` | 401 | 403 | the author of the visit | 403 |
 | `POST /patients/{id}/schedules` | 401 | 403 | own clinic | 403 |
+| `GET /schedules/mine` | 401 | own, approved only | 403 | 403 |
 | `GET /schedules/{id}` | 401 | own, once approved | own clinic | 403 |
 | `POST /schedules/{id}/times`, `POST /schedules/{id}/approve` | 401 | 403 | the author of the draft | 403 |
 
@@ -248,7 +249,7 @@ Every sign-in (also a failed one), sign-out, record opening by a doctor, safety 
 
 `POST /patients/{id}/schedules` builds a draft from the doctor's own prescriptions for the patient and a `start_date` (FR-33). The meal relation comes from the prescription's intake condition (for example `after food` or `натощак`); a text that is not understood must be chosen in `relations`, it is never ignored. The generator in `backend/app/scheduling.py` keeps four hard constraints: the number of intakes a day, a minimum interval between them also over midnight, the relation to meals (breakfast 08:00, lunch 13:00, dinner 19:00) and no intake outside the course. A prescription that cannot keep them is refused with the reason. `POST /schedules/{id}/times` lets the doctor move intakes under the same constraints.
 
-`POST /schedules/{id}/approve` checks the final regimen again: each medicine against the chart, the other medicines of the schedule and the approved schedules of other doctors. New findings become alerts of the prescriptions. Approval is refused while any critical alert has no accepted risk, and after a prescription was changed or cancelled. The patient sees a schedule only while it is approved; a doctor's newer approved schedule replaces that doctor's earlier one.
+`POST /schedules/{id}/approve` checks the final regimen again: each medicine against the chart, the other medicines of the schedule and the approved schedules of other doctors. New findings become alerts of the prescriptions. Approval is refused while any critical alert has no accepted risk, and after a prescription was changed or cancelled. The patient sees a schedule only while it is approved, and `GET /schedules/mine` lists the approved ones without the doctor's alerts (FR-35); a doctor's newer approved schedule replaces that doctor's earlier one.
 
 The minimum interval is half of an even spacing, or 4 hours for paracetamol, ibuprofen and diclofenac and 6 hours for naproxen if that is longer. These values and the fixed meal times are starting assumptions to be verified by a pharmacist. The patient's list view and the PDF are MED-53.
 
