@@ -1,31 +1,35 @@
-"""Intake schedules: draft, edit and approval by the doctor (UC-20, FR-33, FR-35, FR-45).
+"""Intake schedules: draft, edit and approval by the doctor (UC-20, FR-33 to FR-35, FR-45).
 
 Before approval the whole regimen is checked again, each medicine against the chart and
 against the other medicines the patient will take at the same time. New findings are
 stored as alerts of the prescriptions, so the doctor answers them like any other alert.
 """
 
+import re
 from dataclasses import replace
 from datetime import UTC, date, datetime
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import audit, scheduling
+from app import audit, schedule_pdf, scheduling
 from app.api.appointments import PatientUser
 from app.api.deps import SessionDep
 from app.api.patients import AccessiblePatient, ClinicalUser, accessible_patient
 from app.api.prescriptions import DoctorUser, alert_row
+from app.api.slots import LOCAL
 from app.engine.engine import run_checks
 from app.engine.types import Proposal
 from app.models import (
     Alert,
+    Clinic,
     Decision,
     DecisionAction,
     Doctor,
     Drug,
+    DrugName,
     Patient,
     Prescription,
     Role,
@@ -392,3 +396,83 @@ def read_schedule(schedule_id: int, user: ClinicalUser, session: SessionDep) -> 
     if user.role is Role.PATIENT and schedule.status != ScheduleStatus.APPROVED:
         raise HTTPException(403, "No access to this schedule")
     return _schedule_out(session, schedule, with_alerts=user.role is Role.DOCTOR)
+
+
+def _russian_name(session: Session, prescription: Prescription) -> str | None:
+    """The Russian generic name of the prescribed substance; brands are not prescribed."""
+    names = session.scalars(
+        select(DrugName.name)
+        .where(DrugName.drug_id == prescription.drug_id, DrugName.is_brand.is_(False))
+        .order_by(DrugName.id)
+    )
+    russian = next((name for name in names if re.search("[а-яё]", name, re.IGNORECASE)), None)
+    return russian and russian[0].upper() + russian[1:]
+
+
+def _printed_line(session: Session, schedule: Schedule, item: ScheduleItem) -> schedule_pdf.Line:
+    prescription = session.get(Prescription, item.prescription_id)
+    condition = prescription.intake_condition
+    ingredient = _drug_name(session, prescription)
+    russian = _russian_name(session, prescription)
+    return schedule_pdf.Line(
+        drug=russian or ingredient,
+        substance=ingredient if russian else None,
+        dose_mg=prescription.dose_mg,
+        meal=scheduling.Meal(item.meal),
+        times=tuple(item.times),
+        start=schedule.start_date,
+        end=item.end_date,
+        # Words the generator did not understand are kept for the patient.
+        note=condition if condition and scheduling.meal_relation(condition) is None else None,
+    )
+
+
+@router.get(
+    "/schedules/{schedule_id}/pdf",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+def export_pdf(schedule_id: int, user: DoctorUser, session: SessionDep) -> Response:
+    """The prescriptions and the schedule on A4, for printing or handing over (FR-34).
+
+    A sheet cannot be taken back from the patient, so it needs what an approval needs:
+    a schedule in force, no withdrawn prescription and no open critical alert.
+    """
+    schedule = session.get(Schedule, schedule_id)
+    if schedule is None:
+        raise HTTPException(403, "No access to this schedule")
+    patient = accessible_patient(schedule.patient_id, user, session)
+    if schedule.status != ScheduleStatus.APPROVED:
+        raise HTTPException(409, "Only an approved schedule can be exported")
+    prescriptions = _prescriptions(session, schedule)
+    _refuse_withdrawn(session, [p.id for p in prescriptions])
+    if _blocking(session, prescriptions):
+        raise HTTPException(409, "Critical alerts need a decision before the export")
+
+    doctor = session.get(Doctor, schedule.doctor_id)
+    clinic = session.get(Clinic, doctor.clinic_id)
+    document = schedule_pdf.render(
+        schedule_pdf.Sheet(
+            schedule_id=schedule.id,
+            clinic=clinic.name,
+            city=clinic.city,
+            patient_id=patient.id,
+            patient=patient.full_name,
+            birth_date=patient.birth_date,
+            doctor=doctor.full_name,
+            specialty=doctor.specialty,
+            approved_on=schedule.approved_at.astimezone(LOCAL).date(),
+            lines=tuple(_printed_line(session, schedule, i) for i in _items(session, schedule)),
+        )
+    )
+    audit.record(session, user, "export_schedule", object_type="schedule", object_id=schedule.id)
+    session.commit()
+    return Response(
+        document,
+        media_type="application/pdf",
+        headers={
+            # No name of the patient in the file name.
+            "Content-Disposition": f'attachment; filename="medguard-schedule-{schedule.id}.pdf"',
+            "Cache-Control": "no-store",
+        },
+    )
