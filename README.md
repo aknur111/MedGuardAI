@@ -205,6 +205,7 @@ The API documentation is at http://127.0.0.1:8000/docs. Stop everything with `do
 | `POST /patients/{id}/schedules` | 401 | 403 | own clinic | 403 |
 | `GET /schedules/mine` | 401 | own, approved only | 403 | 403 |
 | `GET /schedules/{id}` | 401 | own, once approved | own clinic | 403 |
+| `GET /schedules/{id}/pdf` | 401 | 403 | own clinic, approved only | 403 |
 | `POST /schedules/{id}/times`, `POST /schedules/{id}/approve` | 401 | 403 | the author of the draft | 403 |
 
 `backend/tests/test_access.py` calls every endpoint with every role and fails if a new endpoint is missing from the matrix. The local setup uses plain HTTP; a deployment must put TLS in front of the API.
@@ -251,7 +252,9 @@ Every sign-in (also a failed one), sign-out, record opening by a doctor, safety 
 
 `POST /schedules/{id}/approve` checks the final regimen again: each medicine against the chart, the other medicines of the schedule and the approved schedules of other doctors. New findings become alerts of the prescriptions. Approval is refused while any critical alert has no accepted risk, and after a prescription was changed or cancelled. The patient sees a schedule only while it is approved, and `GET /schedules/mine` lists the approved ones without the doctor's alerts (FR-35); a doctor's newer approved schedule replaces that doctor's earlier one.
 
-The minimum interval is half of an even spacing, or 4 hours for paracetamol, ibuprofen and diclofenac and 6 hours for naproxen if that is longer. These values and the fixed meal times are starting assumptions to be verified by a pharmacist. The patient's list view and the PDF are MED-53.
+The minimum interval is half of an even spacing, or 4 hours for paracetamol, ibuprofen and diclofenac and 6 hours for naproxen if that is longer. These values and the fixed meal times are starting assumptions to be verified by a pharmacist.
+
+`GET /schedules/{id}/pdf` returns the prescriptions and the schedule as an A4 PDF for printing or handing over (FR-34): clinic, patient with number and date of birth, doctor, date of approval, every medicine with dose, meal relation and course, and the day by time. It needs what an approval needs: a schedule in force, no changed or cancelled prescription and no critical alert without an accepted risk; otherwise the answer is 409. The sheet is in Russian, names no alerts, and is not an official prescription form. The sheet has the logo, the colours and the typeface of the web application; no meaning depends on colour. The font Golos Text ([licence](backend/app/fonts/LICENSE.txt)) is embedded in the file, so Russian and Kazakh letters print everywhere. Every export is journalled.
 
 ### Registration and medical history
 
